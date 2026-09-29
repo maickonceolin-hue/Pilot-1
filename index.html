@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fábrica Clicker</title>
+<style>
+  :root{--bg:#12141a;--panel:#1c1f29;--line:#2c3140;--txt:#e8eaf0;--dim:#8b92a5;--acc:#ffb547;--ok:#5ad19a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,sans-serif;user-select:none}
+  header{padding:10px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  h1{font-size:18px;margin:0}
+  #stage{margin:0 16px;border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative;background:#000}
+  canvas{display:block;width:100%;height:auto;cursor:pointer;touch-action:manipulation}
+  #era{position:absolute;left:10px;top:8px;background:#0008;padding:3px 10px;border-radius:99px;font-size:13px}
+  #res{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 16px}
+  .r{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
+  .r b{display:block;font-size:20px}.r small{color:var(--dim)}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 16px 24px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+  h2{font-size:14px;margin:0 0 8px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+  button.it{width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;background:#252a38;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;font:inherit;cursor:pointer}
+  button.it:hover:not(:disabled){border-color:var(--acc)}
+  button.it:disabled{opacity:.45;cursor:not-allowed}
+  button.it span small{display:block;color:var(--dim)}
+  .cost{color:var(--acc);white-space:nowrap;text-align:right}
+  #win{display:none;margin:0 16px 12px;padding:12px;background:#1f3a2c;border:1px solid var(--ok);border-radius:8px;text-align:center}
+  footer{margin:0 16px 20px;color:var(--dim);font-size:12px}
+  footer button{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:3px 8px;cursor:pointer}
+  @media(max-width:700px){main{grid-template-columns:1fr}#res{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>🏭 Fábrica Clicker</h1><span id="rate" style="color:var(--dim)"></span></header>
+<div id="stage"><canvas id="c" width="960" height="380"></canvas><div id="era"></div></div>
+<div id="win">🚀 Você colonizou o espaço! Sua velha máquina virou um império interplanetário. Continue jogando para expandir ainda mais.</div>
+<div id="res"></div>
+<main>
+  <section><h2>Construções</h2><div id="gens"></div></section>
+  <section><h2>Melhorias</h2><div id="ups"></div></section>
+</main>
+<footer>Clique na máquina para produzir ferro. O jogo salva sozinho. <button id="reset">Reiniciar</button></footer>
+
+<script>
+const T=[{i:'⛓️',n:'Ferro'},{i:'🔩',n:'Peças'},{i:'⚙️',n:'Máquinas'},{i:'🏭',n:'Fábricas'},{i:'🚀',n:'Espaço'}];
+const ERAS=['Máquina velha','Oficina','Linha de montagem','Complexo industrial','Indústria espacial'];
+// gen: produz tier `p`, custa tier `c`
+const G=[
+ {n:'Mineradora',d:'+1 ferro/s',p:0,c:0,base:15,rate:1},
+ {n:'Prensa hidráulica',d:'+0,5 peça/s',p:1,c:0,base:150,rate:.5},
+ {n:'Montadora',d:'+0,25 máquina/s',p:2,c:1,base:60,rate:.25},
+ {n:'Fábrica',d:'+0,1 fábrica/s',p:3,c:2,base:40,rate:.1},
+ {n:'Plataforma de lançamento',d:'+0,05 espaço/s',p:4,c:3,base:30,rate:.05},
+];
+// up: mult de clique (click) ou de geradores do tier `t`
+const U=[
+ {n:'Martelo reforçado',d:'Clique x2',c:0,cost:100,click:2},
+ {n:'Picareta de aço',d:'Clique x3',c:0,cost:1500,click:3},
+ {n:'Óleo lubrificante',d:'Ferro x2',c:1,cost:25,t:0,m:2},
+ {n:'Automação',d:'Peças x2',c:2,cost:10,t:1,m:2},
+ {n:'Energia industrial',d:'Máquinas x2',c:3,cost:8,t:2,m:2},
+ {n:'Combustível de foguete',d:'Fábricas x2',c:4,cost:5,t:3,m:2},
+ {n:'Motor de dobra',d:'Espaço x2',c:4,cost:40,t:4,m:2},
+];
+const WIN=100;
+const fresh=()=>({r:[0,0,0,0,0],best:[0,0,0,0,0],g:[0,0,0,0,0],u:[],t:Date.now(),won:false});
+let S=fresh();
+try{const s=JSON.parse(localStorage.getItem('fabrica')||'null');if(s&&s.r)S=Object.assign(fresh(),s)}catch(e){}
+
+const fmt=n=>n<1e3?(n<10&&n%1?n.toFixed(1):Math.floor(n)+''):(n<1e6?(n/1e3).toFixed(1)+'K':n<1e9?(n/1e6).toFixed(1)+'M':(n/1e9).toFixed(1)+'B');
+const gcost=(i)=>Math.ceil(G[i].base*Math.pow(1.15,S.g[i]));
+const clickPow=()=>U.reduce((a,u,i)=>a*(u.click&&S.u.includes(i)?u.click:1),1);
+const mult=t=>U.reduce((a,u,i)=>a*(u.t===t&&S.u.includes(i)?u.m:1),1);
+const perSec=t=>G.reduce((a,g,i)=>a+(g.p===t?S.g[i]*g.rate*mult(t):0),0);
+const era=()=>S.g[4]>0?4:S.g[3]>0?3:S.g[2]>0?2:(S.g[1]>0||S.g[0]>2)?1:0;
+
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+$('res').innerHTML=T.map((t,i)=>`<div class="r"><small>${t.i} ${t.n}</small><b id="r${i}"></b><small id="s${i}"></small></div>`).join('');
+$('gens').innerHTML=G.map((g,i)=>`<button class="it" id="g${i}"><span>${T[g.p].i} <b>${g.n}</b> <em id="gn${i}"></em><small>${g.d}</small></span><span class="cost" id="gc${i}"></span></button>`).join('');
+$('ups').innerHTML=U.map((u,i)=>`<button class="it" id="u${i}"><span><b>${u.n}</b><small>${u.d}</small></span><span class="cost" id="uc${i}"></span></button>`).join('');
+G.forEach((g,i)=>$('g'+i).onclick=()=>{const c=gcost(i);if(S.r[g.c]>=c){S.r[g.c]-=c;S.g[i]++;save()}});
+U.forEach((u,i)=>$('u'+i).onclick=()=>{if(!S.u.includes(i)&&S.r[u.c]>=u.cost){S.r[u.c]-=u.cost;S.u.push(i);save()}});
+$('reset').onclick=()=>{if(confirm('Apagar todo o progresso?')){S=fresh();save()}};
+
+function ui(){
+  T.forEach((t,i)=>{$('r'+i).textContent=fmt(S.r[i]);$('s'+i).textContent=fmt(perSec(i))+'/s'});
+  G.forEach((g,i)=>{
+    const b=$('g'+i),c=gcost(i),show=i===0||S.best[g.c]>=c*.5||S.g[i]>0;
+    b.style.display=show?'':'none';
+    $('gn'+i).textContent='x'+S.g[i];$('gc'+i).textContent=T[g.c].i+' '+fmt(c);b.disabled=S.r[g.c]<c;
+  });
+  U.forEach((u,i)=>{
+    const b=$('u'+i),own=S.u.includes(i);
+    b.style.display=own||S.best[u.c]>=u.cost*.4?'':'none';
+    $('uc'+i).textContent=own?'✔ comprado':T[u.c].i+' '+fmt(u.cost);b.disabled=own||S.r[u.c]<u.cost;
+  });
+  $('era').textContent=ERAS[era()]+' · '+T[era()].i;
+  $('rate').textContent='Clique: +'+fmt(clickPow())+' ferro';
+  if(!S.won&&S.r[4]>=WIN){S.won=true;$('win').style.display='block'}
+  if(S.won)$('win').style.display='block';
+}
+function save(){S.t=Date.now();try{localStorage.setItem('fabrica',JSON.stringify(S))}catch(e){}}
+
+// ---------- Cena ----------
+const cv=$('c'),x=cv.getContext('2d'),W=960,H=380,GY=300,MX=110;
+let pops=[],parts=[],smoke=[],shake=0,time=0,rockets=[];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const hash=n=>{const s=Math.sin(n*127.1)*43758.5;return s-Math.floor(s)};
+const stars=Array.from({length:90},(_,i)=>({x:hash(i)*W,y:hash(i+99)*GY,s:hash(i+7)*1.6+.4}));
+const R=(a,b,w,h,c)=>{x.fillStyle=c;x.fillRect(a,b,w,h)};
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+cv.addEventListener('pointerdown',e=>{
+  const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width,py=(e.clientY-r.top)*H/r.height;
+  const p=clickPow();S.r[0]+=p;S.best[0]=Math.max(S.best[0],S.r[0]);
+  shake=4;pops.push({x:px,y:py,t:0,v:'+'+fmt(p)});
+  for(let i=0;i<6;i++)parts.push({x:MX,y:GY-70,vx:rnd(-3,3),vy:rnd(-5,-1),l:1});
+});
+
+function gear(cx,cy,r,a){
+  x.save();x.translate(cx,cy);x.rotate(a);x.fillStyle='#b8c0cc';
+  for(let i=0;i<8;i++){x.rotate(Math.PI/4);x.fillRect(-2,-r-3,4,6)}
+  x.beginPath();x.arc(0,0,r,0,7);x.fill();
+  x.fillStyle='#333';x.beginPath();x.arc(0,0,r/3,0,7);x.fill();x.restore();
+}
+
+function sky(e){
+  const top=[[70,110,160],[60,80,120],[45,55,90],[30,35,65],[5,5,20]][e],
+        bot=[[190,205,215],[170,170,180],[150,140,140],[120,100,90],[25,20,50]][e];
+  const g=x.createLinearGradient(0,0,0,GY);g.addColorStop(0,`rgb(${top})`);g.addColorStop(1,`rgb(${bot})`);
+  x.fillStyle=g;x.fillRect(0,0,W,GY);
+  if(e>=3){x.globalAlpha=e===3?.4:1;stars.forEach(s=>R(s.x,s.y,s.s,s.s,'#fff'));x.globalAlpha=1}
+  if(e===4){
+    const g2=x.createRadialGradient(820,90,5,820,90,60);g2.addColorStop(0,'#e8875a');g2.addColorStop(1,'#8a3d2b');
+    x.fillStyle=g2;x.beginPath();x.arc(820,90,55,0,7);x.fill();
+    R(690,150,80,3,'#fff6');R(680,160,100,2,'#fff4'); // estação orbital
+    R(140,60,60,8,'#9aa');R(165,50,10,28,'#ccd');R(120,62,20,4,'#48f');R(200,62,20,4,'#48f');
+  }
+  // nuvens
+  if(e<3){x.globalAlpha=.5;for(let i=0;i<4;i++){const cx=((i*260+time*8)%(W+200))-100;R(cx,50+i*22,90,16,'#fff');R(cx+15,42+i*22,50,14,'#fff')}x.globalAlpha=1}
+}
+
+function ground(){
+  R(0,GY,W,H-GY,'#2b2a2a');R(0,GY,W,6,'#3a3836');
+  for(let i=0;i<W;i+=48)R(i,GY+30,26,3,'#ffffff12');
+}
+
+function oldMachine(){
+  const x0=MX-45,y0=GY-90,up=S.u.length,c=up>1?'#8d9bb0':'#7a6a58';
+  R(x0,y0,90,90,c);R(x0+10,y0+12,70,26,'#232830');
+  R(x0+14,y0+16,10+((time*40)%60),18,'#ffb547');
+  R(x0+65,y0-24,12,24,'#555');
+  R(x0+8,y0+44,74,6,'#0004');
+  gear(x0+30,y0+66,13,time*2);gear(x0+62,y0+66,10,-time*2.6);
+  if(Math.random()<.12)smoke.push({x:x0+71,y:y0-26,r:5,l:1});
+}
+
+function slots(n,x0,x1,seed){return Array.from({length:n},(_,i)=>lerp(x0,x1,n<2?.5:i/(n-1))+(hash(i+seed)-.5)*14)}
+
+function drills(n){ // mineradoras
+  slots(Math.min(n,10),200,470,1).forEach((px,i)=>{
+    const y=GY;R(px-2,y-40,4,40,'#666');R(px-16,y-46,32,6,'#c93');
+    const a=Math.sin(time*4+i)*.3;x.save();x.translate(px,y-46);x.rotate(a);R(-18,-4,36,5,'#e5b23a');R(14,-4,4,14,'#888');x.restore();
+    R(px-8,y-4,16,4,'#111');
+  });
+}
+function presses(n){
+  slots(Math.min(n,8),480,700,2).forEach((px,i)=>{
+    const y=GY,d=Math.abs(Math.sin(time*3+i))*14;
+    R(px-14,y-46,28,46,'#4a6a8a');R(px-10,y-34,20,8,'#cfd8e2');
+    R(px-4,y-46+0,8,14+d,'#aab');R(px-16,y-8,32,8,'#222');
+    if(d>12)parts.push({x:px,y:y-8,vx:rnd(-2,2),vy:rnd(-3,-1),l:.6,c:'#ffb547'});
+  });
+}
+function machines(n){
+  slots(Math.min(n,8),260,650,3).forEach((px,i)=>{
+    const y=GY-58;R(px-20,y,40,58,'#587a5a');R(px-14,y+8,28,14,'#1c2a20');
+    R(px-14,y+8,28*((Math.sin(time*2+i)+1)/2),14,'#5ad19a');gear(px,y+40,9,time*3+i);
+  });
+}
+function factories(n){
+  slots(Math.min(n,6),300,900,4).forEach((px,i)=>{
+    const y=GY,w=70+hash(i+3)*30,h=80+hash(i+8)*40;
+    R(px-w/2,y-h,w,h,'#5a5f70');R(px-w/2,y-h-8,w,8,'#3d4150');
+    for(let r=0;r<3;r++)for(let c=0;c<Math.floor(w/22);c++)R(px-w/2+8+c*22,y-h+12+r*22,12,12,(hash(i*9+r*3+c)+Math.sin(time+c)*.1>.4)?'#ffd86b':'#2a2d38');
+    R(px+w/2-18,y-h-34,10,34,'#444');R(px-w/2+8,y-h-24,10,24,'#444');
+    if(Math.random()<.08)smoke.push({x:px+w/2-13,y:y-h-36,r:6,l:1});
+  });
+}
+function pads(n){
+  const ps=slots(Math.min(n,5),560,930,5);
+  ps.forEach((px,i)=>{
+    R(px-24,GY-6,48,6,'#777');R(px-3,GY-90,4,84,'#555');R(px+2,GY-80,10,3,'#555');R(px+2,GY-55,10,3,'#555');
+    // foguete parado
+    const k=rockets.find(r=>r.i===i);
+    if(!k)rocket(px-14,GY-6,0);
+  });
+  if(n>0&&Math.random()<.004*Math.min(n,5)){const i=Math.floor(Math.random()*Math.min(n,5));if(!rockets.find(r=>r.i===i))rockets.push({i,x:ps[i]-14,y:GY-6,v:0})}
+  rockets.forEach(k=>{k.v+=.15;k.y-=k.v;rocket(k.x,k.y,1);for(let j=0;j<2;j++)parts.push({x:k.x,y:k.y+2,vx:rnd(-1,1),vy:rnd(1,4),l:.7,c:'#ffb547'})});
+  rockets=rockets.filter(k=>k.y>-80&&ps[k.i]!==undefined);
+}
+function rocket(px,py,f){R(px-6,py-46,12,40,'#eee');R(px-6,py-26,12,4,'#c33');R(px-3,py-58,6,12,'#c33');R(px-12,py-14,6,14,'#c33');R(px+6,py-14,6,14,'#c33');if(f)R(px-4,py,8,10,'#ffb547')}
+
+function frame(now){
+  const dt=Math.min(.1,(now-(frame.l||now))/1000);frame.l=now;time+=dt;
+  for(let t=0;t<5;t++){const g=perSec(t)*dt;if(g){S.r[t]+=g;S.best[t]=Math.max(S.best[t],S.r[t])}}
+  const e=era();
+  x.save();
+  if(shake>0){x.translate(rnd(-shake,shake),rnd(-shake,shake));shake*=.8;if(shake<.3)shake=0}
+  sky(e);
+  factories(S.g[3]);ground();pads(S.g[4]);
+  machines(S.g[2]);presses(S.g[1]);drills(S.g[0]);oldMachine();
+  smoke.forEach(s=>{s.y-=.4;s.x+=.2;s.r+=.06;s.l-=.008;x.globalAlpha=Math.max(0,s.l)*.5;x.fillStyle='#ccc';x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill()});x.globalAlpha=1;
+  smoke=smoke.filter(s=>s.l>0);
+  parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.l-=.03;x.globalAlpha=Math.max(0,p.l);R(p.x,p.y,3,3,p.c||'#c8ccd6')});x.globalAlpha=1;
+  parts=parts.filter(p=>p.l>0);
+  x.font='bold 20px system-ui';x.textAlign='center';
+  pops.forEach(p=>{p.t+=dt;x.globalAlpha=Math.max(0,1-p.t);x.fillStyle='#ffb547';x.fillText(p.v,p.x,p.y-p.t*50)});x.globalAlpha=1;
+  pops=pops.filter(p=>p.t<1);
+  x.restore();
+  ui();
+  requestAnimationFrame(frame);
+}
+// progresso offline (até 1h, 50%)
+{const away=Math.min(3600,(Date.now()-S.t)/1000);if(away>10)for(let t=0;t<5;t++)S.r[t]+=perSec(t)*away*.5}
+setInterval(save,5000);addEventListener('beforeunload',save);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
