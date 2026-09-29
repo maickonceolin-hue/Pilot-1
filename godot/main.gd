@@ -35,8 +35,13 @@ const BELT := 100.0
 # kind: click | cap | eff
 const UPS := [
 	{"n": "Ferramentas melhores", "d": "Clique x2", "cost": 60.0, "kind": "click", "v": 2.0},
-	{"n": "Ferramentas de aço", "d": "Clique x3", "cost": 600.0, "kind": "click", "v": 3.0},
-	{"n": "Ferramentas de titânio", "d": "Clique x5", "cost": 8000.0, "kind": "click", "v": 5.0},
+	{"n": "Ferramentas de aço", "d": "Clique x2", "cost": 250.0, "kind": "click", "v": 2.0},
+	{"n": "Martelo pneumático", "d": "Clique x2", "cost": 1000.0, "kind": "click", "v": 2.0},
+	{"n": "Luvas hidráulicas", "d": "Clique x2", "cost": 4000.0, "kind": "click", "v": 2.0},
+	{"n": "Exoesqueleto", "d": "Clique x2", "cost": 15000.0, "kind": "click", "v": 2.0},
+	{"n": "Braço robótico", "d": "Clique x2", "cost": 60000.0, "kind": "click", "v": 2.0},
+	{"n": "Ferramentas de titânio", "d": "Clique x2", "cost": 250000.0, "kind": "click", "v": 2.0},
+	{"n": "Ferramentas de plasma", "d": "Clique x2", "cost": 1000000.0, "kind": "click", "v": 2.0},
 	{"n": "Armazém maior", "d": "Estoque máx. x2", "cost": 150.0, "kind": "cap", "v": 2.0},
 	{"n": "Armazém industrial", "d": "Estoque máx. x2", "cost": 1500.0, "kind": "cap", "v": 2.0},
 	{"n": "Armazém automatizado", "d": "Estoque máx. x2", "cost": 15000.0, "kind": "cap", "v": 2.0},
@@ -58,6 +63,7 @@ var inst := {"casco": 0, "tanque": 0, "motor": 0, "avionica": 0}
 var launch := -1.0
 var won := false
 var play := 0.0
+var auto_sold := 0.0
 var run: Array = []    # fábrica trabalhando (suavizado)
 var acc: Array = []
 var muted := false
@@ -66,6 +72,7 @@ var sounds := {}
 # ---- UI ----
 var stage: Control
 var money_label: Label
+var click_label: Label
 var era_label: Label
 var stock_rows: Array = []
 var fac_buttons: Array = []
@@ -132,6 +139,20 @@ func click_pow() -> float:
 	return p
 
 
+func click_upgrades() -> int:
+	var n := 0
+	for i in ups:
+		if UPS[i].kind == "click": n += 1
+	return n
+
+
+# um clique roda: (bônus fixo das melhorias) + (uma fração de segundo da produção da fábrica, cresce com as melhorias)
+func click_cycles(f: int) -> float:
+	var c := click_pow()
+	if lv[f] > 0: c += rate_of(f) * 0.03 * click_upgrades()
+	return c
+
+
 func cap_max() -> float:
 	var c := 100.0
 	for i in ups:
@@ -181,11 +202,12 @@ func emit(i: int, amt: float) -> void:
 	var to_belt: float = amt * bp[i] / 100.0 if has_consumer(i) else 0.0
 	to_belt = minf(to_belt, BELT - belt[i])
 	belt[i] += to_belt
-	st[i] = maxf(0.0, minf(cap_max(), st[i] + amt - to_belt))
-
-
-func room(i: int) -> float:
-	return ((BELT - belt[i]) if (has_consumer(i) and bp[i] > 0.0) else 0.0) + (cap_max() - st[i])
+	var total: float = st[i] + amt - to_belt
+	var over: float = maxf(0.0, total - cap_max())   # estoque cheio: o excedente é vendido sozinho
+	st[i] = maxf(0.0, minf(cap_max(), total))
+	if over > 0.0:
+		money += over * ITEMS[i].p
+		auto_sold += over * ITEMS[i].p
 
 
 func install_one() -> bool:
@@ -209,7 +231,6 @@ func work(f: int, c: float) -> float:  # ciclos manuais (clique)
 		return n
 	var d = F[f]
 	for a in d.in: c = minf(c, belt[IX[a[0]]] / a[1])
-	for a in d.out: c = minf(c, room(IX[a[0]]) / a[1])
 	if c <= 1e-9: return 0.0
 	for a in d.in: belt[IX[a[0]]] -= c * a[1]
 	for a in d.out: emit(IX[a[0]], c * a[1])
@@ -223,7 +244,6 @@ func step(dt: float) -> void:
 		if lv[f] < 1 or f == ASM:
 			want.append(0.0); continue
 		var c := rate_of(f) * dt
-		for a in F[f].out: c = minf(c, room(IX[a[0]]) / a[1])
 		want.append(maxf(0.0, c))
 	var dem: Array = []
 	for i in ITEMS.size(): dem.append(0.0)
@@ -288,10 +308,11 @@ func buy_up(i: int) -> void:
 
 func click_factory(f: int) -> String:  # devolve o texto flutuante ("" = nada)
 	if f == 0:
-		emit(0, click_pow())
-		return "+%s ferro" % fmt(click_pow())
+		var n0 := click_cycles(0)
+		emit(0, n0)
+		return "+%s ferro" % fmt(n0)
 	if lv[f] < 1: return ""
-	var n := work(f, click_pow())
+	var n := work(f, click_cycles(f))
 	if n <= 0.0: return "sem material"
 	return "+" + fmt(n if f == ASM else n * F[f].out[0][1])
 
@@ -423,6 +444,8 @@ func build_ui() -> void:
 	head.add_child(title)
 	money_label = _label("", 24, Color("ffb547"))
 	head.add_child(money_label)
+	click_label = _label("", 13, Color("8b92a5"))
+	head.add_child(click_label)
 	var sell_all := Button.new()
 	sell_all.text = "Vender tudo"
 	sell_all.pressed.connect(func(): for i in ITEMS.size(): sell(i))
@@ -489,7 +512,7 @@ func build_ui() -> void:
 		var nm := _label(ITEMS[i].n, 13)
 		nm.custom_minimum_size.x = 120
 		var info := _label("", 12, Color("8b92a5"))
-		info.custom_minimum_size.x = 120
+		info.custom_minimum_size.x = 250
 		var btn := Button.new()
 		btn.custom_minimum_size.x = 120
 		btn.pressed.connect(func(): sell(i))
@@ -546,6 +569,7 @@ func rate_text(f: int) -> String:
 
 func refresh() -> void:
 	money_label.text = "$ " + fmt(money) + "  "
+	click_label.text = "Clique: +%s ciclos  " % fmt(click_pow())
 	for i in ITEMS.size():
 		var pf := -1
 		for f in NF:
@@ -556,7 +580,8 @@ func refresh() -> void:
 		r.row.visible = vis
 		if not vis: continue
 		var hc := has_consumer(i)
-		r.info.text = "esteira %d/%d · estoque %d/%s" % [int(belt[i]), int(BELT), int(st[i]), fmt(cap_max())] if hc else "estoque %d/%s" % [int(st[i]), fmt(cap_max())]
+		var full: bool = st[i] >= cap_max() - 0.5
+		r.info.text = ("esteira %d/%d · estoque %d/%s" % [int(belt[i]), int(BELT), int(st[i]), fmt(cap_max())] if hc else "estoque %d/%s" % [int(st[i]), fmt(cap_max())]) + (" · AUTO-VENDA" if full else "")
 		r.btn.text = "Vender $" + fmt(st[i] * ITEMS[i].p)
 		r.btn.disabled = st[i] < 1.0
 		r.slider.visible = hc
