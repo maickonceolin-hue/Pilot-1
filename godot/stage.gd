@@ -76,8 +76,7 @@ func _draw() -> void:
 			flash[i] = 1.0
 			shake = 6.0
 		last_st[i] = st
-	for i in range(4, -1, -1):
-		_building(i)
+	_tower()
 	_old_machine()
 	for s in smoke:
 		draw_circle(s.p, s.r, Color(0.8, 0.8, 0.8, maxf(0.0, s.l) * 0.5))
@@ -135,9 +134,12 @@ func _ground() -> void:
 		R(i, GY + 30, 26, 3, Color(1, 1, 1, 0.07))
 
 
-const XS := [290.0, 445.0, 600.0, 755.0, 900.0]
-const PAL := ["7a6a58", "a0523d", "587a5a", "5a5f70", "dde2ea"]
-const DK := ["4a3f34", "6b3324", "34503a", "3d4150", "999aaa"]
+# Torre industrial: um andar por produto, cada andar evolui com o nível
+const TX := 560.0
+const FH := 46.0
+const COL := ["7a6a58", "a0523d", "587a5a", "5a5f70", "dde2ea"]
+const TRIM := ["4a3f34", "6b3324", "34503a", "3d4150", "999aaa"]
+const FN := ["Mineração", "Parafusos", "Engrenagens", "Complexo", "Espaço"]
 var last_st: Array = [-1, -1, -1, -1, -1]
 var flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 
@@ -163,14 +165,11 @@ func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([a, b, c]), col)
 
 
-func _wins(px: float, w: float, h: float, seed_: int) -> void:
-	var rows := maxi(1, int((h - 20) / 24))
-	var cols := int((w - 12) / 20)
-	var ox := px - (cols * 20 - 8) / 2.0
-	for r in rows:
-		for c in cols:
-			var lit := _h(seed_ * 9 + r * 3 + c) + sin(t + c) * 0.1 > 0.35
-			R(ox + c * 20, GY - h + 14 + r * 24, 12, 13, Color("ffd86b") if lit else Color("2a2d38"))
+func _text(p: Vector2, s: String, size: int, c: Color, center := false) -> void:
+	var f := ThemeDB.fallback_font
+	if center:
+		p.x -= f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / 2.0
+	draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 
 
 func _chimney(px: float, top: float, w: float) -> void:
@@ -178,102 +177,99 @@ func _chimney(px: float, top: float, w: float) -> void:
 	_puff(Vector2(px + w / 2, top - 36), 0.06)
 
 
-func _lot(i: int) -> void:
-	var px: float = XS[i]
-	draw_rect(Rect2(px - 40, GY - 50, 80, 50), Color(1, 1, 1, 0.25), false, 2.0)
-	R(px - 2, GY - 70, 4, 20, Color("666666")); R(px - 22, GY - 88, 44, 18, Color("3a3a3a"))
-	draw_string(ThemeDB.fallback_font, Vector2(px - 12, GY - 75), "Nv 0", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("ffb547"))
+func _belt(x0: float, x1: float, y: float, n: int) -> void:
+	R(x0, y, x1 - x0, 5, Color("333333"))
+	for m in n:
+		R(x0 + fmod(t * 30.0 + m * (x1 - x0) / n, x1 - x0), y - 5, 5, 5, Color("9a8f80"))
 
 
-func _building(i: int) -> void:
-	var l: int = game.gens[i]
+func _floor(k: int) -> void:
+	var l: int = game.gens[k]
 	var st := _stage_of(l)
-	var px: float = XS[i]
+	var w := 340.0 - k * 10
+	var y := GY - (k + 1) * FH
+	var x0 := TX - w / 2
 	if st < 0:
-		_lot(i); return
-	var c := Color(PAL[i])
-	var d := Color(DK[i])
-	var w := 0.0
-	var h := 0.0
-	var top := 0.0
-	match i:
-		0: # mineradora: galpão + torres de perfuração
-			w = 70.0 + st * 14; h = 34.0 + st * 8; top = GY - h
-			R(px - w / 2, top, w, h, c); R(px - w / 2 - 3, top - 6, w + 6, 6, d)
-			for k in (2 if st >= 2 else 1):
-				var tx := px + (w / 2 - 14 if k == 1 else -w / 2 + 14)
-				var th := 60.0 + st * 24
-				_line(Vector2(tx - 11, top), Vector2(tx, top - th), Color("888888"))
-				_line(Vector2(tx + 11, top), Vector2(tx, top - th), Color("888888"))
-				_line(Vector2(tx - 7, top - th / 2), Vector2(tx + 7, top - th / 2), Color("888888"), 2.0)
-				_gear(Vector2(tx, top - th), 8, t * 3 * (-1 if k == 1 else 1))
-			if st >= 1:
-				_line(Vector2(px + w / 2, GY - h / 2), Vector2(px + w / 2 + 34, GY - 8), Color("333333"), 6.0)
-				_tri(Vector2(px + w / 2 + 22, GY), Vector2(px + w / 2 + 46, GY), Vector2(px + w / 2 + 34, GY - 16 - st * 3), Color("9a8f80"))
-			_wins(px, w, h, i)
-			if st >= 1: _chimney(px - 4, top, 8)
-		1: # fábrica de parafusos
-			w = 76.0 + st * 14; h = 60.0 + st * 26; top = GY - h
-			R(px - w / 2, top, w, h, c)
-			if st >= 2:
-				for k in int(w / 26):
-					_tri(Vector2(px - w / 2 + k * 26, top), Vector2(px - w / 2 + k * 26, top - 16), Vector2(px - w / 2 + (k + 1) * 26, top), d)
-			else:
-				R(px - w / 2 - 3, top - 8, w + 6, 8, d)
-			_wins(px, w, h, i)
-			for k in mini(3, st + 1):
-				_chimney(px - w / 2 + 10 + k * 18, top - (16 if st >= 2 else 8), 9)
-			var hs := 8.0 + st * 3
-			var pts := PackedVector2Array()
-			for k in 6:
-				pts.append(Vector2(px + cos(k * PI / 3) * hs, GY - 14 - hs + sin(k * PI / 3) * hs))
-			draw_colored_polygon(pts, Color("ccccdd"))
-		2: # engrenagens
-			w = 76.0 + st * 14; h = 64.0 + st * 26; top = GY - h
-			R(px - w / 2, top, w, h, c); R(px - w / 2 - 3, top - 6, w + 6, 6, d)
-			_wins(px, w, h, i)
-			if st >= 1:
-				R(px + w / 2, GY - h + 10, 6, h - 10, Color("777777")); R(px - w / 2 - 6, GY - h + 10, 6, h - 10, Color("777777"))
-			_gear(Vector2(px, top - 14 - st * 5), 14.0 + st * 7, t * 2)
-			if st >= 3: _gear(Vector2(px + 38, top - 8), 10, -t * 3.2)
-		3: # complexo industrial
-			w = 84.0 + st * 10; h = 80.0 + st * 22; top = GY - h
-			R(px - w / 2, top, w, h, c); R(px - w / 2 - 3, top - 8, w + 6, 8, d)
-			_wins(px, w, h, i)
-			for k in 2 + mini(st, 2):
-				_chimney(px - w / 2 + 8 + k * 22, top - 8, 10)
-			for k in st:
-				R(px + w / 2 - 18 - k * 20, top - 30, 14, 22, Color("9aa4b4")); R(px + w / 2 - 19 - k * 20, top - 32, 16, 4, Color("6a7384"))
-		4: # centro espacial
-			R(px - 46, GY - 8, 92, 8, Color("777777"))
-			var rh := 44.0 + st * 22
-			var rw := 12.0 + st * 3
-			var rx := px + 6
-			var ph := fmod(t, 14.0)
-			var dy := pow(ph - 11.0, 2) * 45.0 if ph > 11.0 else 0.0
-			var th := 70.0 + st * 22
-			_line(Vector2(px - 34, GY - 8), Vector2(px - 34, GY - th), Color("666666"), 5.0)
-			var yy := GY - 20.0
-			while yy > GY - th:
-				_line(Vector2(px - 34, yy), Vector2(px - 20, yy), Color("555555")); yy -= 16
-			if dy < 420.0:
-				var ry := GY - 8 - dy
-				R(rx - rw / 2, ry - rh, rw, rh, Color("eeeeee")); R(rx - rw / 2, ry - rh * 0.55, rw, 4, Color("cc3333"))
-				_tri(Vector2(rx - rw / 2, ry - rh), Vector2(rx + rw / 2, ry - rh), Vector2(rx, ry - rh - rw * 1.4), Color("cc3333"))
-				_tri(Vector2(rx - rw / 2, ry - 6), Vector2(rx - rw / 2 - 9, ry), Vector2(rx - rw / 2, ry), Color("cc3333"))
-				_tri(Vector2(rx + rw / 2, ry - 6), Vector2(rx + rw / 2 + 9, ry), Vector2(rx + rw / 2, ry), Color("cc3333"))
-				if dy > 0.0:
-					R(rx - 4, ry, 8, 12, Color("ffb547"))
-					parts.append({"p": Vector2(rx, ry + 8), "v": Vector2(randf_range(-1, 1), randf_range(1, 4)), "l": 0.7, "c": Color("ffb547")})
-			if st >= 2:
-				R(px + 24, GY - 40, 32, 32, Color("5a5f70")); R(px + 30, GY - 32, 10, 8, Color("5ad19a"))
-			if st >= 3:
-				R(px - 34, GY - th - 10, 26, 4, Color("888888"))
-				if sin(t * 5) > 0: R(px - 38, GY - th - 14, 5, 5, Color("ff3333"))
-	if flash[i] > 0.0:
-		R(px - 70, GY - 190, 140, 190, Color(1, 1, 1, flash[i] * 0.6))
-		flash[i] = maxf(0.0, flash[i] - 0.03)
-	draw_string(ThemeDB.fallback_font, Vector2(px - 14, GY + 18), "Nv %d" % l, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("ddddee"))
+		draw_rect(Rect2(x0, y, w, FH), Color(1, 1, 1, 0.2), false, 2.0)
+		_text(Vector2(TX, y + FH / 2 + 4), "Andar %d · %s · bloqueado" % [k + 1, FN[k]], 12, Color(1, 1, 1, 0.4), true)
+		return
+	R(x0, y, w, FH, Color(COL[k])); R(x0 + 8, y + 6, w - 16, FH - 12, Color("161a22"))
+	R(x0 - 4, y + FH - 5, w + 8, 5, Color("d4a72c") if st >= 3 else Color(TRIM[k]))
+	if st >= 2:
+		draw_rect(Rect2(x0 + 8, y + 6, w - 16, FH - 12), Color("d4a72c") if st >= 3 else Color("c0c8d4"), false, 2.0)
+	var ry := y + 6
+	var rh := FH - 12
+	var fl := ry + rh
+	var ax0 := x0 + 18
+	var ax1 := x0 + w - 116
+	var n := 1 + st
+	for j in n:
+		var px := ax0 + (ax1 - ax0) * (j + 0.5) / n
+		match k:
+			0:
+				_gear(Vector2(px, ry + 11), 8, t * 3)
+				_line(Vector2(px, ry + 18), Vector2(px, fl), Color("888888"))
+				for m in 3:
+					R(px - 7 + m * 5, ry + 10 + fmod(t * 40 + m * 17 + j * 9, rh - 12), 4, 4, Color("9a8f80"))
+			1:
+				var d := absf(sin(t * 3 + j)) * 9
+				R(px - 9, ry + 1, 18, 9, Color("4a6a8a")); R(px - 3, ry + 10, 6, d, Color("aaaabb"))
+			2:
+				_gear(Vector2(px, ry + rh / 2.0), 10.0 + (j % 2) * 4, t * 2 * (-1 if j % 2 == 1 else 1))
+			3:
+				R(px - 11, fl - 16, 22, 16, Color("8a90a0")); R(px + 4, fl - 26, 5, 10, Color("555555")); R(px - 7, fl - 12, 6, 6, Color("ffd86b"))
+				if randf() < 0.04:
+					parts.append({"p": Vector2(px, fl - 10), "v": Vector2(randf_range(-2, 2), randf_range(-3, -1)), "l": 0.5, "c": Color("ffb547")})
+			4:
+				R(px - 4, fl - 26, 8, 24, Color("eeeeee")); _tri(Vector2(px - 4, fl - 26), Vector2(px + 4, fl - 26), Vector2(px, fl - 34), Color("cc3333"))
+				R(px - 4, fl - 14, 8, 3, Color("cc3333"))
+				_tri(Vector2(px - 4, fl - 6), Vector2(px - 9, fl - 2), Vector2(px - 4, fl - 2), Color("cc3333"))
+				_tri(Vector2(px + 4, fl - 6), Vector2(px + 9, fl - 2), Vector2(px + 4, fl - 2), Color("cc3333"))
+	if k == 0: _belt(ax0, ax1, fl - 5, 4)
+	if k == 1: _belt(ax0, ax1, fl - 5, 3 + st * 2)
+	R(x0 + w - 108, y + 9, 100, 20, Color(0, 0, 0, 0.65))
+	_text(Vector2(x0 + w - 58, y + 23), "%s · Nv %d" % [FN[k], l], 11, Color.WHITE, true)
+	if flash[k] > 0.0:
+		R(x0 - 6, y - 2, w + 12, FH + 4, Color(1, 1, 1, flash[k] * 0.6))
+		flash[k] = maxf(0.0, flash[k] - 0.03)
+
+
+func _tower() -> void:
+	for i in 26:
+		var h := 30.0 + _h(i + 50) * 80.0
+		R(190 + i * 30, GY - h, 24, h, Color(0, 0, 0, 0.19))
+	if game.gens[0] > 0:
+		var span := TX - 170 - 160
+		R(160, GY - 10, span, 6, Color("333333"))
+		for m in 6:
+			R(160 + fmod(t * 35.0 + m * 40.0, span), GY - 16, 6, 6, Color("9a8f80"))
+	for k in 5:
+		_floor(k)
+	var rt := GY - 5 * FH
+	var c3 := _stage_of(game.gens[3])
+	if game.gens[4] > 0 or game.gens[3] > 0:
+		R(TX - 176, rt - 6, 352, 6, Color("333333"))
+	if c3 >= 0:
+		for k in c3 + 1:
+			_chimney(TX - 160 + k * 24, rt - 6, 10)
+	if game.gens[4] > 0: # foguete no topo
+		var st := _stage_of(game.gens[4])
+		var rx := TX + 80
+		var rh := 26.0 + st * 8
+		var rw := 10.0 + st * 2
+		var ph := fmod(t, 14.0)
+		var dy := pow(ph - 11.0, 2) * 45.0 if ph > 11.0 else 0.0
+		R(rx - 24, rt - 10, 48, 4, Color("777777"))
+		_line(Vector2(rx - 20, rt - 6), Vector2(rx - 20, rt - 6 - rh - 8), Color("666666"))
+		if dy < 420.0:
+			var ry := rt - 6 - dy
+			R(rx - rw / 2, ry - rh, rw, rh, Color("eeeeee")); R(rx - rw / 2, ry - rh * 0.55, rw, 3, Color("cc3333"))
+			_tri(Vector2(rx - rw / 2, ry - rh), Vector2(rx + rw / 2, ry - rh), Vector2(rx, ry - rh - rw * 1.3), Color("cc3333"))
+			_tri(Vector2(rx - rw / 2, ry - 5), Vector2(rx - rw / 2 - 7, ry), Vector2(rx - rw / 2, ry), Color("cc3333"))
+			_tri(Vector2(rx + rw / 2, ry - 5), Vector2(rx + rw / 2 + 7, ry), Vector2(rx + rw / 2, ry), Color("cc3333"))
+			if dy > 0.0:
+				R(rx - 3, ry, 6, 10, Color("ffb547"))
+				parts.append({"p": Vector2(rx, ry + 8), "v": Vector2(randf_range(-1, 1), randf_range(1, 4)), "l": 0.7, "c": Color("ffb547")})
 
 
 func _old_machine() -> void:

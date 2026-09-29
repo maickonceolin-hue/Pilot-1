@@ -2,17 +2,17 @@ extends Control
 ## Fábrica Clicker: ferro -> peças -> máquinas -> fábricas -> indústria espacial
 
 const TIERS := ["Ferro", "Peças", "Máquinas", "Fábricas", "Espaço"]
-const ERAS := ["Máquina velha", "Oficina", "Linha de montagem", "Complexo industrial", "Indústria espacial"]
+const ERAS := ["Máquina velha", "Oficina", "Linha de montagem", "Andar 4 · Complexo industrial", "Indústria espacial"]
 const WIN_SPACE := 100.0
 const SAVE_PATH := "user://save.json"
 
 # p = recurso produzido, c = recurso usado como custo
 const GENS := [
-	{"n": "Mineradora", "p": 0, "c": 0, "base": 15.0, "rate": 1.0},
-	{"n": "Fábrica de parafusos", "p": 1, "c": 0, "base": 150.0, "rate": 0.5},
-	{"n": "Fábrica de engrenagens", "p": 2, "c": 1, "base": 60.0, "rate": 0.25},
-	{"n": "Complexo industrial", "p": 3, "c": 2, "base": 40.0, "rate": 0.1},
-	{"n": "Centro espacial", "p": 4, "c": 3, "base": 30.0, "rate": 0.05},
+	{"n": "Andar 1 · Mineração", "p": 0, "c": 0, "base": 15.0, "rate": 1.0},
+	{"n": "Andar 2 · Parafusos", "p": 1, "c": 0, "base": 150.0, "rate": 0.5},
+	{"n": "Andar 3 · Engrenagens", "p": 2, "c": 1, "base": 60.0, "rate": 0.25},
+	{"n": "Andar 4 · Complexo industrial", "p": 3, "c": 2, "base": 40.0, "rate": 0.1},
+	{"n": "Andar 5 · Centro espacial", "p": 4, "c": 3, "base": 30.0, "rate": 0.05},
 ]
 # click = multiplicador de clique; t/m = multiplicador de produção do recurso t
 const UPS := [
@@ -271,7 +271,7 @@ func refresh() -> void:
 		var g = GENS[i]
 		var c := gen_cost(i)
 		gen_buttons[i].visible = i == 0 or best[g.c] >= c * 0.5 or gens[i] > 0
-		gen_buttons[i].text = "%s Nv %d  (+%s %s/s por nível)   melhorar: %s %s" % [g.n, gens[i], fmt(g.rate * mult(g.p)), TIERS[g.p].to_lower(), fmt(c), TIERS[g.c]]
+		gen_buttons[i].text = "%s  Nv %d  (+%s/s por nível)  ->  %s %s" % [g.n, gens[i], fmt(g.rate * mult(g.p)), fmt(c), TIERS[g.c]]
 		gen_buttons[i].disabled = res[g.c] < c
 	for i in UPS.size():
 		var u = UPS[i]
