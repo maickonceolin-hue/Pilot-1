@@ -40,10 +40,20 @@ var era_label: Label
 var click_label: Label
 var win_label: Label
 var save_timer := 0.0
+var muted := false
+var sounds := {}   # nome -> [AudioStreamPlayer, ...]
 
 
 func _ready() -> void:
 	load_game()
+	for n in ["click", "buy", "stage", "launch", "win"]:
+		var stream = load("res://sounds/%s.wav" % n)
+		sounds[n] = []
+		for i in (4 if n == "click" else 1):
+			var p := AudioStreamPlayer.new()
+			p.stream = stream
+			add_child(p)
+			sounds[n].append(p)
 	build_ui()
 	refresh()
 
@@ -63,6 +73,14 @@ func _process(dt: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_game()
+
+
+func sfx(n: String) -> void:
+	if muted: return
+	for p in sounds.get(n, []):
+		if not p.playing:
+			p.play()
+			return
 
 
 # ---------- Regras ----------
@@ -110,6 +128,7 @@ func era() -> int:
 func do_click() -> float:
 	var p := click_power()
 	add_res(0, p)
+	sfx("click")
 	return p
 
 
@@ -118,6 +137,7 @@ func buy_gen(i: int) -> void:
 	if res[GENS[i].c] >= c:
 		res[GENS[i].c] -= c
 		gens[i] += 1
+		sfx("buy")
 		save_game()
 
 
@@ -126,6 +146,7 @@ func buy_up(i: int) -> void:
 	if res[UPS[i].c] >= UPS[i].cost:
 		res[UPS[i].c] -= UPS[i].cost
 		ups.append(i)
+		sfx("buy")
 		save_game()
 
 
@@ -195,6 +216,14 @@ func build_ui() -> void:
 	head.add_child(title)
 	click_label = Label.new()
 	head.add_child(click_label)
+	var mute := Button.new()
+	mute.text = "Som: ligado"
+	mute.toggle_mode = true
+	mute.toggled.connect(func(on: bool):
+		muted = on
+		mute.text = "Som: desligado" if on else "Som: ligado"
+	)
+	head.add_child(mute)
 	var reset := Button.new()
 	reset.text = "Reiniciar"
 	reset.pressed.connect(func():
@@ -279,7 +308,9 @@ func refresh() -> void:
 		up_buttons[i].visible = own or best[u.c] >= u.cost * 0.4
 		up_buttons[i].text = "%s — %s   %s" % [u.n, u.d, "comprado" if own else "custo: %s %s" % [fmt(u.cost), TIERS[u.c]]]
 		up_buttons[i].disabled = own or res[u.c] < u.cost
-	if res[4] >= WIN_SPACE: won = true
+	if res[4] >= WIN_SPACE and not won:
+		won = true
+		sfx("win")
 	win_label.visible = won
 	era_label.text = ERAS[era()]
 	click_label.text = "Clique: +%s ferro" % fmt(click_power())

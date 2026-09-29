@@ -31,7 +31,7 @@
 </style>
 </head>
 <body>
-<header><h1>🏭 Fábrica Clicker</h1><span id="rate" style="color:var(--dim)"></span></header>
+<header><h1>🏭 Fábrica Clicker</h1><span><span id="rate" style="color:var(--dim)"></span> <button id="mute" style="background:none;border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:3px 8px;cursor:pointer">🔊 Som</button></span></header>
 <div id="stage"><canvas id="c" width="960" height="380"></canvas><div id="era"></div></div>
 <div id="win">🚀 Você colonizou o espaço! Sua velha máquina virou um império interplanetário. Continue jogando para expandir ainda mais.</div>
 <div id="res"></div>
@@ -76,11 +76,38 @@ const era=()=>S.g[4]>0?4:S.g[3]>0?3:S.g[2]>0?2:(S.g[1]>0||S.g[0]>2)?1:0;
 
 // ---------- UI ----------
 const $=id=>document.getElementById(id);
+// ---------- Som (sintetizado com WebAudio, sem arquivos) ----------
+let AC=null,muted=false;try{muted=localStorage.getItem('mudo')==='1'}catch(e){}
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+function tone(f0,f1,dur,vol,delay=0,type='sine',dec=2){
+  const t0=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();
+  o.type=type;o.frequency.setValueAtTime(f0,t0);o.frequency.linearRampToValueAtTime(f1,t0+dur);
+  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+.004);g.gain.exponentialRampToValueAtTime(.0005,t0+dur);
+  o.connect(g).connect(AC.destination);o.start(t0);o.stop(t0+dur+.02);
+}
+function noise(dur,vol,fc,fc2,delay=0){
+  const n=Math.floor(AC.sampleRate*dur),b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+  const t0=AC.currentTime+delay,s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
+  s.buffer=b;f.type='lowpass';f.frequency.setValueAtTime(fc,t0);f.frequency.linearRampToValueAtTime(fc2,t0+dur);
+  g.gain.setValueAtTime(vol,t0);g.gain.exponentialRampToValueAtTime(.0005,t0+dur);
+  s.connect(f).connect(g).connect(AC.destination);s.start(t0);
+}
+const SFX={
+  click(){tone(190,90,.12,.5);noise(.05,.5,3500,3500);tone(1250,1100,.09,.15)},
+  buy(){tone(660,660,.1,.3);tone(990,990,.22,.3,.07);tone(1980,1980,.2,.08,.07)},
+  stage(){tone(80,50,.3,.6);[523,659,784,1047].forEach((f,i)=>tone(f,f,.3,.28,.09*i));tone(1568,1568,.5,.18,.36)},
+  launch(){noise(3,.9,500,2500);tone(45,90,3,.4);noise(.4,.25,4000,4000)},
+  win(){[523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,f,.5,.25,.15*i));[1047,1319,1568].forEach(f=>tone(f,f,1,.2,1.05))},
+};
+function sfx(n){if(muted||!ac())return;SFX[n]()}
+const setMute=()=>{$('mute').textContent=muted?'🔇 Mudo':'🔊 Som'};
+$('mute').onclick=()=>{muted=!muted;try{localStorage.setItem('mudo',muted?'1':'0')}catch(e){}setMute();ac()};setMute();
 $('res').innerHTML=T.map((t,i)=>`<div class="r"><small>${t.i} ${t.n}</small><b id="r${i}"></b><small id="s${i}"></small></div>`).join('');
 $('gens').innerHTML=G.map((g,i)=>`<button class="it" id="g${i}"><span>${T[g.p].i} <b>${g.n}</b> <em id="gn${i}"></em><small>${g.d}</small></span><span class="cost" id="gc${i}"></span></button>`).join('');
 $('ups').innerHTML=U.map((u,i)=>`<button class="it" id="u${i}"><span><b>${u.n}</b><small>${u.d}</small></span><span class="cost" id="uc${i}"></span></button>`).join('');
-G.forEach((g,i)=>$('g'+i).onclick=()=>{const c=gcost(i);if(S.r[g.c]>=c){S.r[g.c]-=c;S.g[i]++;save()}});
-U.forEach((u,i)=>$('u'+i).onclick=()=>{if(!S.u.includes(i)&&S.r[u.c]>=u.cost){S.r[u.c]-=u.cost;S.u.push(i);save()}});
+G.forEach((g,i)=>$('g'+i).onclick=()=>{const c=gcost(i);if(S.r[g.c]>=c){S.r[g.c]-=c;S.g[i]++;sfx('buy');save()}});
+U.forEach((u,i)=>$('u'+i).onclick=()=>{if(!S.u.includes(i)&&S.r[u.c]>=u.cost){S.r[u.c]-=u.cost;S.u.push(i);sfx('buy');save()}});
 $('reset').onclick=()=>{if(confirm('Apagar todo o progresso?')){S=fresh();save()}};
 
 function ui(){
@@ -97,7 +124,7 @@ function ui(){
   });
   $('era').textContent=ERAS[era()]+' · '+T[era()].i;
   $('rate').textContent='Clique: +'+fmt(clickPow())+' ferro';
-  if(!S.won&&S.r[4]>=WIN){S.won=true;$('win').style.display='block'}
+  if(!S.won&&S.r[4]>=WIN){S.won=true;sfx('win');$('win').style.display='block'}
   if(S.won)$('win').style.display='block';
 }
 function save(){S.t=Date.now();try{localStorage.setItem('fabrica',JSON.stringify(S))}catch(e){}}
@@ -114,7 +141,7 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width,py=(e.clientY-r.top)*H/r.height;
   const p=clickPow();S.r[0]+=p;S.best[0]=Math.max(S.best[0],S.r[0]);
-  shake=4;pops.push({x:px,y:py,t:0,v:'+'+fmt(p)});
+  sfx('click');shake=4;pops.push({x:px,y:py,t:0,v:'+'+fmt(p)});
   for(let i=0;i<6;i++)parts.push({x:MX,y:GY-70,vx:rnd(-3,3),vy:rnd(-5,-1),l:1});
 });
 
@@ -199,7 +226,7 @@ function tower(){
   if(S.g[4]>0||S.g[3]>0)R(TX-176,rt-6,352,6,'#333');
   if(c3>=0)for(let k=0;k<c3+1;k++)chimney(TX-160+k*24,rt-6,10);
   if(S.g[4]>0){ // foguete no topo da torre
-    const st=stageOf(S.g[4]),rx=TX+80,rh=26+st*8,rw=10+st*2,ph=time%14,dy=ph>11?Math.pow(ph-11,2)*45:0;
+    const st=stageOf(S.g[4]),rx=TX+80,rh=26+st*8,rw=10+st*2,ph=time%14,dy=ph>11?Math.pow(ph-11,2)*45:0;if(ph>11&&!tower.l)sfx('launch');tower.l=ph>11;
     R(rx-24,rt-10,48,4,'#777');line(rx-20,rt-6,rx-20,rt-6-rh-8,'#666',3);
     if(dy<420){const ry=rt-6-dy;R(rx-rw/2,ry-rh,rw,rh,'#eee');R(rx-rw/2,ry-rh*.55,rw,3,'#c33');tri(rx-rw/2,ry-rh,rx+rw/2,ry-rh,rx,ry-rh-rw*1.3,'#c33');
       tri(rx-rw/2,ry-5,rx-rw/2-7,ry,rx-rw/2,ry,'#c33');tri(rx+rw/2,ry-5,rx+rw/2+7,ry,rx+rw/2,ry,'#c33');
@@ -215,7 +242,7 @@ function frame(now){
   if(shake>0){x.translate(rnd(-shake,shake),rnd(-shake,shake));shake*=.8;if(shake<.3)shake=0}
   sky(e);
   ground();
-  S.g.forEach((l,i)=>{const st=stageOf(l);if(st>lastSt[i]&&lastSt[i]>=0){flash[i]=1;shake=6}lastSt[i]=st});
+  S.g.forEach((l,i)=>{const st=stageOf(l);if(st>lastSt[i]&&lastSt[i]>=0){flash[i]=1;shake=6;sfx('stage')}lastSt[i]=st});
   tower();
   oldMachine();
   smoke.forEach(s=>{s.y-=.4;s.x+=.2;s.r+=.06;s.l-=.008;x.globalAlpha=Math.max(0,s.l)*.5;x.fillStyle='#ccc';x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill()});x.globalAlpha=1;

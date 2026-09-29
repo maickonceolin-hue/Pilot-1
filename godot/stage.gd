@@ -75,6 +75,7 @@ func _draw() -> void:
 		if st > last_st[i] and last_st[i] >= 0:
 			flash[i] = 1.0
 			shake = 6.0
+			game.sfx("stage")
 		last_st[i] = st
 	_tower()
 	_old_machine()
@@ -140,6 +141,7 @@ const FH := 46.0
 const COL := ["7a6a58", "a0523d", "587a5a", "5a5f70", "dde2ea"]
 const TRIM := ["4a3f34", "6b3324", "34503a", "3d4150", "999aaa"]
 const FN := ["Mineração", "Parafusos", "Engrenagens", "Complexo", "Espaço"]
+var launching := false
 var last_st: Array = [-1, -1, -1, -1, -1]
 var flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 
@@ -259,6 +261,9 @@ func _tower() -> void:
 		var rw := 10.0 + st * 2
 		var ph := fmod(t, 14.0)
 		var dy := pow(ph - 11.0, 2) * 45.0 if ph > 11.0 else 0.0
+		if ph > 11.0 and not launching:
+			game.sfx("launch")
+		launching = ph > 11.0
 		R(rx - 24, rt - 10, 48, 4, Color("777777"))
 		_line(Vector2(rx - 20, rt - 6), Vector2(rx - 20, rt - 6 - rh - 8), Color("666666"))
 		if dy < 420.0:
