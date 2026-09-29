@@ -46,11 +46,11 @@ const T=[{i:'⛓️',n:'Ferro'},{i:'🔩',n:'Peças'},{i:'⚙️',n:'Máquinas'}
 const ERAS=['Máquina velha','Oficina','Linha de montagem','Complexo industrial','Indústria espacial'];
 // gen: produz tier `p`, custa tier `c`
 const G=[
- {n:'Mineradora',d:'+1 ferro/s',p:0,c:0,base:15,rate:1},
- {n:'Prensa hidráulica',d:'+0,5 peça/s',p:1,c:0,base:150,rate:.5},
- {n:'Montadora',d:'+0,25 máquina/s',p:2,c:1,base:60,rate:.25},
- {n:'Fábrica',d:'+0,1 fábrica/s',p:3,c:2,base:40,rate:.1},
- {n:'Plataforma de lançamento',d:'+0,05 espaço/s',p:4,c:3,base:30,rate:.05},
+ {n:'Mineradora',d:'+1 ferro/s por nível',p:0,c:0,base:15,rate:1},
+ {n:'Fábrica de parafusos',d:'+0,5 peça/s por nível',p:1,c:0,base:150,rate:.5},
+ {n:'Fábrica de engrenagens',d:'+0,25 máquina/s por nível',p:2,c:1,base:60,rate:.25},
+ {n:'Complexo industrial',d:'+0,1 fábrica/s por nível',p:3,c:2,base:40,rate:.1},
+ {n:'Centro espacial',d:'+0,05 espaço/s por nível',p:4,c:3,base:30,rate:.05},
 ];
 // up: mult de clique (click) ou de geradores do tier `t`
 const U=[
@@ -88,7 +88,7 @@ function ui(){
   G.forEach((g,i)=>{
     const b=$('g'+i),c=gcost(i),show=i===0||S.best[g.c]>=c*.5||S.g[i]>0;
     b.style.display=show?'':'none';
-    $('gn'+i).textContent='x'+S.g[i];$('gc'+i).textContent=T[g.c].i+' '+fmt(c);b.disabled=S.r[g.c]<c;
+    $('gn'+i).textContent='Nv '+S.g[i];$('gc'+i).textContent=T[g.c].i+' '+fmt(c);b.disabled=S.r[g.c]<c;
   });
   U.forEach((u,i)=>{
     const b=$('u'+i),own=S.u.includes(i);
@@ -156,51 +156,66 @@ function oldMachine(){
   if(Math.random()<.12)smoke.push({x:x0+71,y:y0-26,r:5,l:1});
 }
 
-function slots(n,x0,x1,seed){return Array.from({length:n},(_,i)=>lerp(x0,x1,n<2?.5:i/(n-1))+(hash(i+seed)-.5)*14)}
-
-function drills(n){ // mineradoras
-  slots(Math.min(n,10),200,470,1).forEach((px,i)=>{
-    const y=GY;R(px-2,y-40,4,40,'#666');R(px-16,y-46,32,6,'#c93');
-    const a=Math.sin(time*4+i)*.3;x.save();x.translate(px,y-46);x.rotate(a);R(-18,-4,36,5,'#e5b23a');R(14,-4,4,14,'#888');x.restore();
-    R(px-8,y-4,16,4,'#111');
-  });
+// ---------- Prédios (um por recurso; evoluem com o nível) ----------
+const XS=[290,445,600,755,900],PAL=['#7a6a58','#a0523d','#587a5a','#5a5f70','#dde2ea'],DK=['#4a3f34','#6b3324','#34503a','#3d4150','#99a'];
+const stageOf=l=>l<1?-1:l<10?0:l<25?1:l<50?2:3; // níveis 1, 10, 25, 50
+let lastSt=S.g.map(stageOf),flash=[0,0,0,0,0];
+function line(x1,y1,x2,y2,c,w){x.strokeStyle=c;x.lineWidth=w||3;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke()}
+function tri(a,b,c,d,e,f,col){x.fillStyle=col;x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.lineTo(e,f);x.fill()}
+function wins(px,w,h,seed){
+  const rows=Math.max(1,Math.floor((h-20)/24)),cols=Math.floor((w-12)/20),ox=px-(cols*20-8)/2;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)R(ox+c*20,GY-h+14+r*24,12,13,(hash(seed*9+r*3+c)+Math.sin(time+c)*.1>.35)?'#ffd86b':'#2a2d38');
 }
-function presses(n){
-  slots(Math.min(n,8),480,700,2).forEach((px,i)=>{
-    const y=GY,d=Math.abs(Math.sin(time*3+i))*14;
-    R(px-14,y-46,28,46,'#4a6a8a');R(px-10,y-34,20,8,'#cfd8e2');
-    R(px-4,y-46+0,8,14+d,'#aab');R(px-16,y-8,32,8,'#222');
-    if(d>12)parts.push({x:px,y:y-8,vx:rnd(-2,2),vy:rnd(-3,-1),l:.6,c:'#ffb547'});
-  });
+function chimney(px,top,w){R(px,top-30,w,30,'#444');R(px-2,top-33,w+4,4,'#333');if(Math.random()<.06)smoke.push({x:px+w/2,y:top-36,r:6,l:1})}
+function lot(i){
+  const px=XS[i];x.strokeStyle='#ffffff40';x.setLineDash([6,5]);x.lineWidth=2;x.strokeRect(px-40,GY-50,80,50);x.setLineDash([]);
+  R(px-2,GY-70,4,20,'#666');R(px-22,GY-88,44,18,'#3a3a3a');x.fillStyle='#ffb547';x.font='bold 13px system-ui';x.textAlign='center';x.fillText('Nv 0',px,GY-75);
 }
-function machines(n){
-  slots(Math.min(n,8),260,650,3).forEach((px,i)=>{
-    const y=GY-58;R(px-20,y,40,58,'#587a5a');R(px-14,y+8,28,14,'#1c2a20');
-    R(px-14,y+8,28*((Math.sin(time*2+i)+1)/2),14,'#5ad19a');gear(px,y+40,9,time*3+i);
-  });
+function building(i){
+  const l=S.g[i],st=stageOf(l),px=XS[i];
+  if(st<0)return lot(i);
+  const c=PAL[i],d=DK[i];let w,h,top;
+  if(i===0){ // mineradora: galpão + torre de perfuração
+    w=70+st*14;h=34+st*8;top=GY-h;R(px-w/2,top,w,h,c);R(px-w/2-3,top-6,w+6,6,d);
+    for(let k=0;k<(st>=2?2:1);k++){
+      const tx=px+(k?w/2-14:-w/2+14),th=60+st*24;
+      line(tx-11,top,tx,top-th,'#888',3);line(tx+11,top,tx,top-th,'#888',3);line(tx-7,top-th/2,tx+7,top-th/2,'#888',2);
+      gear(tx,top-th,8,time*3*(k?-1:1));
+    }
+    if(st>=1){line(px+w/2,GY-h/2,px+w/2+34,GY-8,'#333',6);tri(px+w/2+22,GY,px+w/2+46,GY,px+w/2+34,GY-16+st*-3,'#9a8f80')}
+    if(st>=3&&Math.sin(time*4)>0)R(px-w/2+11,top-60-3*24-6,6,6,'#f33');
+    wins(px,w,h,i);if(st>=1)chimney(px-4,top,8);
+  }else if(i===1){ // fábrica de parafusos
+    w=76+st*14;h=60+st*26;top=GY-h;R(px-w/2,top,w,h,c);
+    if(st>=2)for(let k=0;k<Math.floor(w/26);k++)tri(px-w/2+k*26,top,px-w/2+k*26,top-16,px-w/2+(k+1)*26,top,d);else R(px-w/2-3,top-8,w+6,8,d);
+    wins(px,w,h,i);
+    for(let k=0;k<Math.min(3,st+1);k++)chimney(px-w/2+10+k*18,top-(st>=2?16:8),9);
+    const hs=8+st*3;x.fillStyle='#ccd';x.beginPath();for(let k=0;k<6;k++){const a=k*Math.PI/3;x.lineTo(px+Math.cos(a)*hs,GY-14-hs+Math.sin(a)*hs)}x.fill();
+  }else if(i===2){ // engrenagens
+    w=76+st*14;h=64+st*26;top=GY-h;R(px-w/2,top,w,h,c);R(px-w/2-3,top-6,w+6,6,d);
+    wins(px,w,h,i);if(st>=1){R(px+w/2,GY-h+10,6,h-10,'#777');R(px-w/2-6,GY-h+10,6,h-10,'#777')}
+    gear(px,top-14-st*5,14+st*7,time*2);if(st>=3)gear(px+38,top-8,10,-time*3.2);
+  }else if(i===3){ // complexo industrial
+    w=84+st*10;h=80+st*22;top=GY-h;R(px-w/2,top,w,h,c);R(px-w/2-3,top-8,w+6,8,d);
+    wins(px,w,h,i);
+    for(let k=0;k<2+Math.min(st,2);k++)chimney(px-w/2+8+k*22,top-8,10);
+    for(let k=0;k<st;k++){R(px+w/2-18-k*20,top-30,14,22,'#9aa4b4');R(px+w/2-19-k*20,top-32,16,4,'#6a7384')}
+  }else{ // centro espacial
+    R(px-46,GY-8,92,8,'#777');
+    const rh=44+st*22,rw=12+st*3,rx=px+6,ph=time%14,dy=ph>11?Math.pow(ph-11,2)*45:0,th=70+st*22;
+    line(px-34,GY-8,px-34,GY-th,'#666',5);for(let y=GY-20;y>GY-th;y-=16)line(px-34,y,px-20,y,'#555',3);
+    if(dy<420){
+      const ry=GY-8-dy;R(rx-rw/2,ry-rh,rw,rh,'#eee');R(rx-rw/2,ry-rh*.55,rw,4,'#c33');
+      tri(rx-rw/2,ry-rh,rx+rw/2,ry-rh,rx,ry-rh-rw*1.4,'#c33');
+      tri(rx-rw/2,ry-6,rx-rw/2-9,ry,rx-rw/2,ry,'#c33');tri(rx+rw/2,ry-6,rx+rw/2+9,ry,rx+rw/2,ry,'#c33');
+      if(dy>0){R(rx-4,ry,8,12,'#ffb547');parts.push({x:rx,y:ry+8,vx:rnd(-1,1),vy:rnd(1,4),l:.7,c:'#ffb547'})}
+    }
+    if(st>=2){R(px+24,GY-40,32,32,'#5a5f70');R(px+30,GY-32,10,8,'#5ad19a')}
+    if(st>=3){R(px-34,GY-th-10,26,4,'#888');if(Math.sin(time*5)>0)R(px-38,GY-th-14,5,5,'#f33')}
+  }
+  if(flash[i]>0){x.globalAlpha=flash[i]*.6;R(px-70,GY-190,140,190,'#fff');x.globalAlpha=1;flash[i]=Math.max(0,flash[i]-.03)}
+  x.fillStyle='#dde';x.font='11px system-ui';x.textAlign='center';x.fillText('Nv '+l,px,GY+18);
 }
-function factories(n){
-  slots(Math.min(n,6),300,900,4).forEach((px,i)=>{
-    const y=GY,w=70+hash(i+3)*30,h=80+hash(i+8)*40;
-    R(px-w/2,y-h,w,h,'#5a5f70');R(px-w/2,y-h-8,w,8,'#3d4150');
-    for(let r=0;r<3;r++)for(let c=0;c<Math.floor(w/22);c++)R(px-w/2+8+c*22,y-h+12+r*22,12,12,(hash(i*9+r*3+c)+Math.sin(time+c)*.1>.4)?'#ffd86b':'#2a2d38');
-    R(px+w/2-18,y-h-34,10,34,'#444');R(px-w/2+8,y-h-24,10,24,'#444');
-    if(Math.random()<.08)smoke.push({x:px+w/2-13,y:y-h-36,r:6,l:1});
-  });
-}
-function pads(n){
-  const ps=slots(Math.min(n,5),560,930,5);
-  ps.forEach((px,i)=>{
-    R(px-24,GY-6,48,6,'#777');R(px-3,GY-90,4,84,'#555');R(px+2,GY-80,10,3,'#555');R(px+2,GY-55,10,3,'#555');
-    // foguete parado
-    const k=rockets.find(r=>r.i===i);
-    if(!k)rocket(px-14,GY-6,0);
-  });
-  if(n>0&&Math.random()<.004*Math.min(n,5)){const i=Math.floor(Math.random()*Math.min(n,5));if(!rockets.find(r=>r.i===i))rockets.push({i,x:ps[i]-14,y:GY-6,v:0})}
-  rockets.forEach(k=>{k.v+=.15;k.y-=k.v;rocket(k.x,k.y,1);for(let j=0;j<2;j++)parts.push({x:k.x,y:k.y+2,vx:rnd(-1,1),vy:rnd(1,4),l:.7,c:'#ffb547'})});
-  rockets=rockets.filter(k=>k.y>-80&&ps[k.i]!==undefined);
-}
-function rocket(px,py,f){R(px-6,py-46,12,40,'#eee');R(px-6,py-26,12,4,'#c33');R(px-3,py-58,6,12,'#c33');R(px-12,py-14,6,14,'#c33');R(px+6,py-14,6,14,'#c33');if(f)R(px-4,py,8,10,'#ffb547')}
 
 function frame(now){
   const dt=Math.min(.1,(now-(frame.l||now))/1000);frame.l=now;time+=dt;
@@ -209,8 +224,10 @@ function frame(now){
   x.save();
   if(shake>0){x.translate(rnd(-shake,shake),rnd(-shake,shake));shake*=.8;if(shake<.3)shake=0}
   sky(e);
-  factories(S.g[3]);ground();pads(S.g[4]);
-  machines(S.g[2]);presses(S.g[1]);drills(S.g[0]);oldMachine();
+  ground();
+  S.g.forEach((l,i)=>{const st=stageOf(l);if(st>lastSt[i]&&lastSt[i]>=0){flash[i]=1;shake=6}lastSt[i]=st});
+  for(let i=4;i>=0;i--)building(i);
+  oldMachine();
   smoke.forEach(s=>{s.y-=.4;s.x+=.2;s.r+=.06;s.l-=.008;x.globalAlpha=Math.max(0,s.l)*.5;x.fillStyle='#ccc';x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill()});x.globalAlpha=1;
   smoke=smoke.filter(s=>s.l>0);
   parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.l-=.03;x.globalAlpha=Math.max(0,p.l);R(p.x,p.y,3,3,p.c||'#c8ccd6')});x.globalAlpha=1;
