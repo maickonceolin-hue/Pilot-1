@@ -12,8 +12,11 @@ const ITEMS := [
 	{"id": "casco", "n": "Seções de casco", "p": 80.0},
 	{"id": "motor", "n": "Motores", "p": 90.0},
 	{"id": "avionica", "n": "Aviônica", "p": 20.0},
+	{"id": "aleta", "n": "Aletas estabilizadoras", "p": 45.0},
+	{"id": "escudo", "n": "Escudos térmicos", "p": 70.0},
+	{"id": "cabine", "n": "Cabines de comando", "p": 120.0},
 ]
-const IX := {"ferro": 0, "barra": 1, "chapa": 2, "parafuso": 3, "engrenagem": 4, "tanque": 5, "casco": 6, "motor": 7, "avionica": 8}
+const IX := {"ferro": 0, "barra": 1, "chapa": 2, "parafuso": 3, "engrenagem": 4, "tanque": 5, "casco": 6, "motor": 7, "avionica": 8, "aleta": 9, "escudo": 10, "cabine": 11}
 # base = custo do nível 1; rate = ciclos/s por nível; in/out = [item, quantidade] por ciclo
 const F := [
 	{"n": "Mina de ferro", "short": "Mina", "base": 15.0, "rate": 0.5, "in": [], "out": [["ferro", 1]]},
@@ -24,12 +27,16 @@ const F := [
 	{"n": "Fábrica de tanques", "short": "Tanques", "base": 3500.0, "rate": 0.15, "in": [["chapa", 3]], "out": [["tanque", 1]]},
 	{"n": "Fábrica de casco", "short": "Casco", "base": 8000.0, "rate": 0.15, "in": [["chapa", 4], ["parafuso", 8]], "out": [["casco", 1]]},
 	{"n": "Fábrica de motores", "short": "Motores", "base": 15000.0, "rate": 0.1, "in": [["engrenagem", 3], ["parafuso", 6], ["barra", 2]], "out": [["motor", 1]]},
-	{"n": "Eletrônica", "short": "Eletrônica", "base": 30000.0, "rate": 0.1, "in": [["barra", 3]], "out": [["avionica", 1]]},
-	{"n": "Montagem do foguete", "short": "Montagem", "base": 60000.0, "rate": 0.2, "in": [], "out": []},
+	{"n": "Eletrônica", "short": "Eletrônica", "base": 18000.0, "rate": 0.1, "in": [["barra", 3]], "out": [["avionica", 1]]},
+	{"n": "Fábrica de aletas", "short": "Aletas", "base": 12000.0, "rate": 0.15, "in": [["chapa", 2], ["parafuso", 4]], "out": [["aleta", 1]]},
+	{"n": "Escudo térmico", "short": "Escudo", "base": 18000.0, "rate": 0.12, "in": [["chapa", 4], ["barra", 2]], "out": [["escudo", 1]]},
+	{"n": "Cabine de comando", "short": "Cabine", "base": 28000.0, "rate": 0.08, "in": [["chapa", 3], ["avionica", 2]], "out": [["cabine", 1]]},
+	{"n": "Montagem do foguete", "short": "Montagem", "base": 50000.0, "rate": 0.2, "in": [], "out": []},
 ]
-const NF := 10
-const ASM := 9
-const REQ := {"casco": 10, "tanque": 8, "motor": 6, "avionica": 4}
+const NF := 13
+const ASM := 12
+const REQ := {"casco": 10, "tanque": 8, "motor": 6, "avionica": 4, "aleta": 8, "escudo": 6, "cabine": 3}
+const DAY_SECS := 20.0  # segundos de jogo por dia
 const GROW := 1.15
 const BELT := 100.0
 # kind: click | cap | eff
@@ -59,13 +66,18 @@ var belt: Array = []   # esteira (consumido pelas fábricas)
 var bp: Array = []     # % da produção enviada à esteira
 var lv: Array = []
 var ups: Array = []
-var inst := {"casco": 0, "tanque": 0, "motor": 0, "avionica": 0}
+var inst := {"casco": 0.0, "tanque": 0.0, "motor": 0.0, "avionica": 0.0, "aleta": 0.0, "escudo": 0.0, "cabine": 0.0}
 var launch := -1.0
 var won := false
 var play := 0.0
 var auto_sold := 0.0
 var run: Array = []    # fábrica trabalhando (suavizado)
 var acc: Array = []
+var prod_r: Array = []   # produção real por item (un/s, média móvel)
+var cons_r: Array = []   # consumo real por item
+var dem_r: Array = []    # consumo desejado por item
+var fac_eff: Array = []  # eficiência de cada fábrica (0..1)
+var fac_lim: Array = []  # o que está limitando cada fábrica
 var muted := false
 var sounds := {}
 
@@ -73,6 +85,8 @@ var sounds := {}
 var stage: Control
 var money_label: Label
 var click_label: Label
+var day_label: Label
+var diag_label: Label
 var era_label: Label
 var stock_rows: Array = []
 var fac_buttons: Array = []
@@ -105,11 +119,14 @@ func reset_state() -> void:
 	st = []; belt = []; bp = []
 	for i in ITEMS.size():
 		st.append(0.0); belt.append(0.0); bp.append(100.0)
-	lv = []; run = []; acc = []
+	lv = []; run = []; acc = []; fac_eff = []; fac_lim = []
+	prod_r = []; cons_r = []; dem_r = []
+	for i in ITEMS.size():
+		prod_r.append(0.0); cons_r.append(0.0); dem_r.append(0.0)
 	for f in NF:
-		lv.append(0); run.append(0.0); acc.append(0.0)
+		lv.append(0); run.append(0.0); acc.append(0.0); fac_eff.append(1.0); fac_lim.append("")
 	ups = []
-	inst = {"casco": 0, "tanque": 0, "motor": 0, "avionica": 0}
+	inst = {"casco": 0.0, "tanque": 0.0, "motor": 0.0, "avionica": 0.0, "aleta": 0.0, "escudo": 0.0, "cabine": 0.0}
 	launch = -1.0
 	won = false
 	play = 0.0
@@ -194,7 +211,7 @@ func has_consumer(i: int) -> bool:
 
 func rocket_done() -> bool:
 	for k in REQ:
-		if inst[k] < REQ[k]: return false
+		if inst[k] < REQ[k] - 1e-6: return false
 	return true
 
 
@@ -210,24 +227,24 @@ func emit(i: int, amt: float) -> void:
 		auto_sold += over * ITEMS[i].p
 
 
-func install_one() -> bool:
+func install_one() -> String:  # instala 1 peça (a mais atrasada que já chegou pela esteira); devolve o id ou ""
 	var best := ""
 	var best_need := -1.0
 	for k in REQ:
-		if inst[k] < REQ[k] and belt[IX[k]] >= 1.0:
+		if inst[k] < REQ[k] - 1e-6 and belt[IX[k]] >= 1.0:
 			var need: float = float(REQ[k] - inst[k]) / REQ[k]
 			if need > best_need:
 				best_need = need; best = k
-	if best == "": return false
+	if best == "": return ""
 	belt[IX[best]] -= 1.0
-	inst[best] += 1
-	return true
+	inst[best] = minf(float(REQ[best]), inst[best] + 1.0)
+	return best
 
 
 func work(f: int, c: float) -> float:  # ciclos manuais (clique)
 	if f == ASM:
 		var n := 0.0
-		while n < c and install_one(): n += 1.0
+		while n < c and install_one() != "": n += 1.0
 		return n
 	var d = F[f]
 	for a in d.in: c = minf(c, belt[IX[a[0]]] / a[1])
@@ -237,42 +254,89 @@ func work(f: int, c: float) -> float:  # ciclos manuais (clique)
 	return c
 
 
+func missing_parts() -> Array:  # peças do foguete que ainda faltam e não estão na esteira
+	var out := []
+	for k in REQ:
+		if inst[k] < REQ[k] - 1e-6 and belt[IX[k]] < 0.05: out.append(k)
+	return out
+
+
 func step(dt: float) -> void:
 	play += dt
+	var n_items := ITEMS.size()
+	var prod_now: Array = []
+	var cons_now: Array = []
+	var dem: Array = []
+	for i in n_items:
+		prod_now.append(0.0); cons_now.append(0.0); dem.append(0.0)
+	# desejo de cada fábrica neste passo (ciclos)
 	var want: Array = []
 	for f in NF:
-		if lv[f] < 1 or f == ASM:
-			want.append(0.0); continue
-		var c := rate_of(f) * dt
-		want.append(maxf(0.0, c))
-	var dem: Array = []
-	for i in ITEMS.size(): dem.append(0.0)
-	for f in NF:
+		want.append(maxf(0.0, rate_of(f) * dt) if (lv[f] >= 1 and f != ASM) else 0.0)
 		for a in F[f].in: dem[IX[a[0]]] += want[f] * a[1]
+	# a montagem pede as peças que faltam, repartidas conforme o que falta de cada uma
+	var asm_dem := {}
+	if lv[ASM] >= 1:
+		var total_left := 0.0
+		for k in REQ: total_left += maxf(0.0, REQ[k] - inst[k])
+		if total_left > 1e-6:
+			var w := rate_of(ASM) * dt
+			for k in REQ:
+				var left: float = maxf(0.0, REQ[k] - inst[k])
+				var d: float = minf(left, w * left / total_left)
+				asm_dem[k] = d
+				dem[IX[k]] += d
 	var sc: Array = []
-	for i in ITEMS.size():
+	for i in n_items:
 		sc.append(belt[i] / dem[i] if dem[i] > belt[i] else 1.0)
 	for f in NF:
 		if lv[f] < 1:
-			run[f] = 0.0; continue
+			run[f] = 0.0; fac_eff[f] = 1.0; fac_lim[f] = ""; continue
 		var did := 0.0
+		var eff := 1.0
+		var lim := ""
 		if f == ASM:
-			acc[f] += rate_of(f) * dt
-			while acc[f] >= 1.0:
-				if install_one():
-					acc[f] -= 1.0; did += 1.0
-				else:
-					acc[f] = 1.0; break
+			var wanted := 0.0
+			var names := []
+			for k in asm_dem:
+				var take: float = asm_dem[k] * sc[IX[k]]
+				wanted += asm_dem[k]
+				if take > 0.0:
+					belt[IX[k]] = maxf(0.0, belt[IX[k]] - take)
+					inst[k] = minf(float(REQ[k]), inst[k] + take)
+					cons_now[IX[k]] += take
+					did += take
+				if sc[IX[k]] < 0.98: names.append(ITEMS[IX[k]].n)
+			if wanted > 0.0:
+				eff = did / wanted
+				lim = ", ".join(names) if eff < 0.98 else ""
 		else:
 			var s := 1.0
-			for a in F[f].in: s = minf(s, sc[IX[a[0]]])
+			var worst := -1
+			for a in F[f].in:
+				if sc[IX[a[0]]] < s:
+					s = sc[IX[a[0]]]; worst = IX[a[0]]
 			did = want[f] * s
+			eff = s
+			if s < 0.98 and worst >= 0: lim = ITEMS[worst].n
 			if did > 1e-12:
-				for a in F[f].in: belt[IX[a[0]]] = maxf(0.0, belt[IX[a[0]]] - did * a[1])
-				for a in F[f].out: emit(IX[a[0]], did * a[1])
+				for a in F[f].in:
+					belt[IX[a[0]]] = maxf(0.0, belt[IX[a[0]]] - did * a[1])
+					cons_now[IX[a[0]]] += did * a[1]
+				for a in F[f].out:
+					emit(IX[a[0]], did * a[1])
+					prod_now[IX[a[0]]] += did * a[1]
 			else:
 				did = 0.0
 		run[f] = 0.4 if did > 1e-9 else maxf(0.0, run[f] - dt)
+		var k2: float = minf(1.0, dt / 1.0)
+		fac_eff[f] += (eff - fac_eff[f]) * k2
+		fac_lim[f] = lim
+	var a2: float = minf(1.0, dt / 1.5)
+	for i in n_items:
+		prod_r[i] += (prod_now[i] / dt - prod_r[i]) * a2
+		cons_r[i] += (cons_now[i] / dt - cons_r[i]) * a2
+		dem_r[i] += (dem[i] / dt - dem_r[i]) * a2
 	if launch < 0.0 and rocket_done():
 		launch = 0.0
 		sfx("stage")
@@ -282,6 +346,27 @@ func step(dt: float) -> void:
 			won = true
 			sfx("win")
 			show_end()
+
+
+# item em falta (faltando para quem consome): o mais "a montante" da cadeia
+func item_short(i: int) -> bool:
+	var id: String = ITEMS[i].id
+	if lv[ASM] >= 1 and REQ.has(id) and inst[id] < REQ[id] - 1e-6 and belt[i] < 0.5 and dem_r[i] > 0.0: return true
+	return dem_r[i] > 0.05 and cons_r[i] < dem_r[i] * 0.95
+
+
+func item_surplus(i: int) -> bool:  # esteira cheia: quem produz está gerando mais do que se consome
+	return has_consumer(i) and belt[i] >= BELT * 0.95 and not item_short(i)
+
+
+func bottleneck() -> int:
+	for i in ITEMS.size():
+		if item_short(i): return i
+	return -1
+
+
+func day() -> int:
+	return int(play / DAY_SECS) + 1
 
 
 func sell(i: int) -> float:
@@ -324,7 +409,7 @@ func era() -> int:
 	if h < 1: return 0
 	if h <= 2: return 1
 	if h <= 4: return 2
-	if h <= 7: return 3
+	if h <= 9: return 3
 	return 4
 
 
@@ -358,7 +443,7 @@ func load_game() -> void:
 	ups = []
 	for v in d.get("ups", []): ups.append(int(v))
 	var ins: Dictionary = d.get("inst", {})
-	for k in inst: inst[k] = int(ins.get(k, 0))
+	for k in inst: inst[k] = float(ins.get(k, 0.0))
 	launch = float(d.get("launch", -1.0))
 	won = d.get("won", false)
 	play = float(d.get("play", 0.0))
@@ -378,7 +463,7 @@ func new_game() -> void:
 
 
 func show_end() -> void:
-	end_label.text = "Da mina de ferro até o espaço: você construiu uma indústria inteira.\nTempo de jogo: %d min %d s" % [int(play) / 60, int(play) % 60]
+	end_label.text = "Da mina de ferro até o espaço: você construiu uma indústria inteira.\nForam %d dias de trabalho (%d min %d s)." % [day(), int(play) / 60, int(play) % 60]
 	end_panel.visible = true
 
 
@@ -442,6 +527,8 @@ func build_ui() -> void:
 	var title := _label("Fábrica Clicker", 22)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	day_label = _label("", 20, Color("8fd3ff"))
+	head.add_child(day_label)
 	money_label = _label("", 24, Color("ffb547"))
 	head.add_child(money_label)
 	click_label = _label("", 13, Color("8b92a5"))
@@ -505,27 +592,36 @@ func build_ui() -> void:
 	cols.add_child(right)
 
 	# estoque e esteiras
+	var dv := _panel(left, "Diagnóstico da fábrica")
+	diag_label = _label("", 14)
+	diag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dv.add_child(diag_label)
 	var sv := _panel(left, "Estoque e esteiras")
 	for i in ITEMS.size():
+		var item_box := VBoxContainer.new()
+		item_box.add_theme_constant_override("separation", 0)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		var nm := _label(ITEMS[i].n, 13)
 		nm.custom_minimum_size.x = 120
 		var info := _label("", 12, Color("8b92a5"))
-		info.custom_minimum_size.x = 250
+		info.custom_minimum_size.x = 215
 		var btn := Button.new()
 		btn.custom_minimum_size.x = 120
 		btn.pressed.connect(func(): sell(i))
 		var sl := HSlider.new()
 		sl.min_value = 0; sl.max_value = 100; sl.step = 5; sl.value = 100
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sl.custom_minimum_size.x = 90
+		sl.custom_minimum_size.x = 70
 		sl.value_changed.connect(func(v: float): bp[i] = v)
 		var pct := _label("", 12, Color("8b92a5"))
 		pct.custom_minimum_size.x = 44
 		row.add_child(nm); row.add_child(info); row.add_child(btn); row.add_child(sl); row.add_child(pct)
-		sv.add_child(row)
-		stock_rows.append({"row": row, "info": info, "btn": btn, "slider": sl, "pct": pct})
+		var flow := _label("", 12, Color("8b92a5"))
+		item_box.add_child(row); item_box.add_child(flow)
+		sv.add_child(item_box)
+		sv.add_child(HSeparator.new())
+		stock_rows.append({"row": item_box, "info": info, "btn": btn, "slider": sl, "pct": pct, "flow": flow})
 
 	# foguete
 	var rv := _panel(left, "Foguete")
@@ -570,6 +666,14 @@ func rate_text(f: int) -> String:
 func refresh() -> void:
 	money_label.text = "$ " + fmt(money) + "  "
 	click_label.text = "Clique: +%s ciclos  " % fmt(click_pow())
+	day_label.text = "Dia %d  " % day()
+	var bn := bottleneck()
+	if bn >= 0:
+		diag_label.text = "Gargalo: %s — as fábricas que dependem dele pedem %s/s e só recebem %s/s. Melhore quem produz esse item." % [ITEMS[bn].n, fmt(dem_r[bn]) if dem_r[bn] > 0.05 else "mais", fmt(cons_r[bn])]
+		diag_label.add_theme_color_override("font_color", Color("ff8a8a"))
+	else:
+		diag_label.text = "Sem gargalos: a produção está fluindo."
+		diag_label.add_theme_color_override("font_color", Color("5ad19a"))
 	for i in ITEMS.size():
 		var pf := -1
 		for f in NF:
@@ -587,11 +691,24 @@ func refresh() -> void:
 		r.slider.visible = hc
 		r.pct.visible = hc
 		r.pct.text = "%d%%" % int(bp[i])
+		var flow := "▲ produz %s/s" % fmt(prod_r[i])
+		var col := Color("5ad19a")
+		if hc: flow += "   ▼ consome %s/s" % fmt(cons_r[i])
+		if item_short(i):
+			flow += "   ● GARGALO: quem consome está esperando"; col = Color("ff8a8a")
+		elif item_surplus(i):
+			flow += "   ● sobrando (esteira cheia)"; col = Color("ffd86b")
+		r.flow.text = flow
+		r.flow.add_theme_color_override("font_color", col)
 	for f in NF:
 		var b: Button = fac_buttons[f]
 		b.visible = is_unlocked(f)
 		var lab := "Nv %d" % lv[f] if lv[f] > 0 else ("desbloquear" if f > 0 else "comprar")
-		b.text = "%s  (%s)  $%s\n%s" % [F[f].n, lab, fmt(fcost(f)), rate_text(f)]
+		var status := ""
+		if lv[f] > 0:
+			status = "\n" + ("● %d%% · falta: %s" % [int(fac_eff[f] * 100), fac_lim[f]] if fac_lim[f] != "" else "● %d%% · trabalhando" % int(fac_eff[f] * 100))
+		b.text = "%s  (%s)  $%s\n%s%s" % [F[f].n, lab, fmt(fcost(f)), rate_text(f), status]
+		b.add_theme_color_override("font_color", Color("ffb0b0") if (lv[f] > 0 and fac_eff[f] < 0.7) else Color("e8eaf0"))
 		b.disabled = money < fcost(f)
 	for i in UPS.size():
 		var u = UPS[i]
@@ -604,7 +721,7 @@ func refresh() -> void:
 		up_buttons[i].text = "%s — %s   %s" % [u.n, u.d, "comprado" if own else "$" + fmt(u.cost)]
 		up_buttons[i].disabled = own or money < u.cost
 	for k in REQ:
-		rocket_bars[k].label.text = "%s  %d / %d" % [ITEMS[IX[k]].n, inst[k], REQ[k]]
+		rocket_bars[k].label.text = "%s  %d / %d" % [ITEMS[IX[k]].n, int(inst[k] + 1e-6), REQ[k]]
 		rocket_bars[k].bar.value = inst[k]
 	rocket_msg.text = "Desbloqueie a Montagem do foguete para instalar as peças." if lv[ASM] < 1 else ("Foguete completo!" if launch >= 0.0 else "A montagem instala as peças que chegarem pela esteira.")
 	era_label.text = ERAS[era()]

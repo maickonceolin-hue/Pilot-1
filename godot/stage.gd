@@ -3,14 +3,14 @@ extends Control
 ## Desenhada em coordenadas lógicas 960x520, escalada de forma uniforme e centralizada.
 
 const W := 960.0
-const H := 520.0
-const GY := 450.0
+const H := 540.0
+const GY := 470.0
 const MX := 100.0
 const AX := 840.0
 const TX := 520.0
-const FH := 42.0
-const COL := ["", "8a4a30", "6a7480", "4a6a8a", "587a5a", "5a8a8f", "7a6a9a", "8a6a3a", "2f6a4a"]
-const TR := ["", "5a2a1a", "3a4450", "2a3a4a", "34503a", "2a4a4f", "4a3a6a", "4a3a1a", "1a3a2a"]
+const FH := 38.0
+const COL := ["", "8a4a30", "6a7480", "4a6a8a", "587a5a", "5a8a8f", "7a6a9a", "8a6a3a", "2f6a4a", "a04a4a", "7a5a3a", "4a5a8a"]
+const TR := ["", "5a2a1a", "3a4450", "2a3a4a", "34503a", "2a4a4f", "4a3a6a", "4a3a1a", "1a3a2a", "6a2a2a", "4a3018", "2a3a5a"]
 
 var game: Node
 var t := 0.0
@@ -39,7 +39,7 @@ func _ready() -> void:
 
 func reset_fx() -> void:
 	anim = []; flash = []; last_st = []
-	for f in 10:
+	for f in game.NF:
 		anim.append(0.0); flash.append(0.0); last_st.append(game.stage_of(game.lv[f]) if game else -1)
 	launched = false
 	pops = []; parts = []; smoke = []
@@ -80,7 +80,7 @@ func _gui_input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
 	t += dt
-	for f in 10:
+	for f in game.NF:
 		if game.run[f] > 0.0: anim[f] += dt
 		var s: int = game.stage_of(game.lv[f])
 		if s > last_st[f] and last_st[f] >= 0:
@@ -165,7 +165,7 @@ func _draw() -> void:
 	for f in range(1, game.ASM):
 		if game.run[f] > 0.0: any_run = true
 	if any_run:
-		var rt := GY - 8 * FH
+		var rt: float = GY - (game.ASM - 1) * FH
 		R(TX - 160, rt - 6, 320, 6, Color("333333"))
 		_chimney(TX - 130, rt - 6); _chimney(TX - 105, rt - 6)
 	_assembly()
@@ -250,10 +250,10 @@ func _unit(f: int, px: float, ry: float, b: float, rh: float, a: float, j: int, 
 			R(px - 9, ry + 1, 18, 9, Color("4a6a8a")); R(px - 3, ry + 10, 6, d, Color("aaaabb"))
 			for m in 3: _hex(Vector2(px - 9 + m * 9, b - 4), 3)
 		4:
-			_gear(Vector2(px, ry + rh / 2.0), 10.0 + (j % 2) * 4, a * 2 * (-1 if j % 2 == 1 else 1))
+			_gear(Vector2(px, ry + rh / 2.0), 7.0 + (j % 2) * 3, a * 2 * (-1 if j % 2 == 1 else 1))
 		5:
-			R(px - 8, b - 24, 16, 24, Color("9fb0b8")); R(px - 8, b - 24, 4, 24, Color("cfe0e6"))
-			R(px - 8, b - 27, 16, 3, Color("6a7a82")); R(px - 8, b - 4, 16, 3, Color("6a7a82"))
+			R(px - 8, b - 21, 16, 21, Color("9fb0b8")); R(px - 8, b - 21, 4, 21, Color("cfe0e6"))
+			R(px - 8, b - 23, 16, 3, Color("6a7a82")); R(px - 8, b - 3, 16, 3, Color("6a7a82"))
 		6:
 			R(px - 15, b - 20, 30, 20, Color("9aa4b4"))
 			for m in 4:
@@ -264,6 +264,18 @@ func _unit(f: int, px: float, ry: float, b: float, rh: float, a: float, j: int, 
 			_tri(Vector2(px - 8, b - 8), Vector2(px + 8, b - 8), Vector2(px + 11, b - 1), Color("666666"))
 			_tri(Vector2(px - 8, b - 8), Vector2(px - 11, b - 1), Vector2(px + 11, b - 1), Color("666666"))
 			if on: R(px - 3, b - 1, 6, 3 + randf() * 3, Color("ffb547"))
+		9:  # aletas: barbatanas vermelhas
+			_tri(Vector2(px - 14, b), Vector2(px - 2, b), Vector2(px - 14, b - 20), Color("cc3333"))
+			_tri(Vector2(px + 14, b), Vector2(px + 2, b), Vector2(px + 14, b - 20), Color("cc3333"))
+			R(px - 1, b - 14, 2, 14, Color("aaaabb"))
+		10:  # escudo térmico: placa escura com brilho de calor
+			R(px - 15, b - 12, 30, 12, Color("3a3a40"))
+			R(px - 13, b - 10, 26, 3, Color("ff8a2a") if (on and sin(a * 5 + j) > 0) else Color("7a3a1a"))
+			R(px - 15, b - 16, 30, 4, Color("555560"))
+		11:  # cabine de comando: cápsula com janela
+			_tri(Vector2(px - 10, b - 8), Vector2(px + 10, b - 8), Vector2(px, b - 24), Color("dde2ea"))
+			R(px - 10, b - 8, 20, 8, Color("c8ccd6"))
+			draw_circle(Vector2(px, b - 5), 3.5, Color("7ac0ff") if on else Color("3a5a7a"))
 		8:
 			R(px - 15, b - 20, 30, 18, Color("1d6b3a"))
 			_line(Vector2(px - 12, b - 14), Vector2(px + 12, b - 14), Color("8fdc9f"), 1.0)
@@ -296,9 +308,11 @@ func _floor(f: int) -> void:
 	for j in n:
 		_unit(f, ax0 + (ax1 - ax0) * (j + 0.5) / n, ry, b, rh, anim[f], j, on)
 	if not on: R(x0 + 8, y + 6, w - 16, FH - 12, Color(0, 0, 0, 0.55))
-	R(x0 + w - 108, y + 9, 100, 20, Color(0, 0, 0, 0.65))
-	_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + w - 58, y + 23), 11, Color.WHITE if on else Color("ff8a8a"))
-	if not on: _txt("sem material", Vector2(x0 + w - 58, y + 36), 9, Color("ff8a8a"))
+	var eff: float = clampf(game.fac_eff[f], 0.0, 1.0)
+	R(x0 + w - 108, y + 6, 100, 26, Color(0, 0, 0, 0.7))
+	_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + w - 58, y + 17), 11, Color.WHITE if on else Color("ff8a8a"))
+	R(x0 + w - 104, y + 24, 92, 4, Color(1, 1, 1, 0.15))
+	R(x0 + w - 104, y + 24, 92 * eff, 4, Color("5ad19a") if eff > 0.9 else (Color("ffd86b") if eff > 0.5 else Color("ff6b6b")))
 	if flash[f] > 0.0:
 		R(x0 - 6, y - 2, w + 12, FH + 4, Color(1, 1, 1, flash[f] * 0.6))
 		flash[f] = maxf(0.0, flash[f] - 0.03)
@@ -383,9 +397,24 @@ func _assembly() -> void:
 			R(ex, py - eng, 8, 10, Color("aaaabb"))
 	var av: float = fr.call("avionica")
 	_tri(Vector2(bx, hy), Vector2(bx + bw, hy), Vector2(AX, hy - nose), Color(0.8, 0.2, 0.2, 0.15 + 0.85 * av))
-	if fr.call("casco") >= 1.0:
-		_tri(Vector2(bx, py - 30), Vector2(bx - 14, py - eng + 10), Vector2(bx, py - eng + 10), Color("cc3333"))
-		_tri(Vector2(bx + bw, py - 30), Vector2(bx + bw + 14, py - eng + 10), Vector2(bx + bw, py - eng + 10), Color("cc3333"))
+	# aletas (projeto + preenchimento progressivo)
+	var fa: float = fr.call("aleta")
+	var fl_a := PackedVector2Array([Vector2(bx, py - 30), Vector2(bx - 14, py - eng + 10), Vector2(bx, py - eng + 10)])
+	var fl_b := PackedVector2Array([Vector2(bx + bw, py - 30), Vector2(bx + bw + 14, py - eng + 10), Vector2(bx + bw, py - eng + 10)])
+	for poly in [fl_a, fl_b]:
+		draw_colored_polygon(poly, Color(0.8, 0.2, 0.2, 0.08 + 0.92 * fa))
+		draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[0]]), oc, 1.0)
+	# escudo térmico: faixa escura entre o casco e os motores
+	var fe: float = fr.call("escudo")
+	R(bx - 3, py - eng - 3, bw + 6, 8, Color(1, 1, 1, 0.12))
+	R(bx - 3, py - eng - 3, (bw + 6) * fe, 8, Color("3a3a40"))
+	if fe > 0.0: R(bx - 3, py - eng + 3, (bw + 6) * fe, 2, Color("ff8a2a"))
+	# cabine de comando: 3 janelas no alto do casco
+	var fc: float = fr.call("cabine")
+	for k in 3:
+		var wp := Vector2(AX, hy + 16 + k * 20)
+		draw_arc(wp, 6.0, 0.0, TAU, 16, oc, 1.5)
+		if fc > k / 3.0: draw_circle(wp, 5.0, Color("7ac0ff"))
 	if launch >= 3.0:
 		var p := 1.0 if launch > 6.0 else (launch - 3.0) / 3.0
 		R(AX - 8, py, 16, 8 + p * 40 * (randf() + 0.5), Color("ffb547"))
