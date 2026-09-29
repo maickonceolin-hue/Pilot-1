@@ -36,6 +36,7 @@ def save(name, samples):
 
 save("click", mix([tone(0, 190, 90, .12, .7, decay=3), noise(0, .05, 3500, .6, decay=3), tone(0, 1250, 1100, .09, .25, decay=3)], .14))
 save("buy", mix([tone(0, 660, 660, .10, .5), tone(.07, 990, 990, .22, .5), tone(.07, 1980, 1980, .2, .15)], .3))
+save("sell", mix([tone(0, 1200, 1500, .08, .5), tone(.06, 1800, 1800, .18, .4)], .3))
 notes = [523, 659, 784, 1047]
 save("stage", mix([tone(0, 80, 50, .3, .8, decay=3)] + [tone(.09 * i, f, f, .3, .45) for i, f in enumerate(notes)] + [tone(.36, 1568, 1568, .5, .3)], .9))
 save("launch", mix([noise(0, 3.0, 500, 1.0, sweep=4, decay=.6), tone(0, 45, 90, 3.0, .6, decay=.8), noise(0, .4, 4000, .3, decay=3)], 3.0))

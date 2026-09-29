@@ -1,26 +1,48 @@
 extends Control
-## Cena da fábrica: desenhada em coordenadas lógicas 960x380 e escalada ao tamanho do controle.
+## Cena: mina (esquerda), torre com um andar por fábrica (centro) e montagem do foguete (direita).
+## Desenhada em coordenadas lógicas 960x520, escalada de forma uniforme e centralizada.
 
 const W := 960.0
-const H := 380.0
-const GY := 300.0
-const MX := 110.0
+const H := 520.0
+const GY := 450.0
+const MX := 100.0
+const AX := 840.0
+const TX := 520.0
+const FH := 42.0
+const COL := ["", "8a4a30", "6a7480", "4a6a8a", "587a5a", "5a8a8f", "7a6a9a", "8a6a3a", "2f6a4a"]
+const TR := ["", "5a2a1a", "3a4450", "2a3a4a", "34503a", "2a4a4f", "4a3a6a", "4a3a1a", "1a3a2a"]
 
 var game: Node
 var t := 0.0
 var shake := 0.0
-var pops: Array = []   # {p, t, v}
-var parts: Array = []  # {p, v, l, c}
-var smoke: Array = []  # {p, r, l}
-var rockets: Array = [] # {i, x, y, v}
+var pops: Array = []    # {p, t, v}
+var parts: Array = []   # {p, v, l, c}
+var smoke: Array = []   # {p, r, l}
+var anim: Array = []
+var flash: Array = []
+var last_st: Array = []
+var launched := false
 var stars: Array = []
 var base := Transform2D.IDENTITY
+var sc := 1.0
+var origin := Vector2.ZERO
+var font: Font
 
 
 func _ready() -> void:
 	clip_contents = true
-	for i in 90:
+	font = ThemeDB.fallback_font
+	reset_fx()
+	for i in 110:
 		stars.append(Vector3(_h(i) * W, _h(i + 99) * GY, _h(i + 7) * 1.6 + 0.4))
+
+
+func reset_fx() -> void:
+	anim = []; flash = []; last_st = []
+	for f in 10:
+		anim.append(0.0); flash.append(0.0); last_st.append(game.stage_of(game.lv[f]) if game else -1)
+	launched = false
+	pops = []; parts = []; smoke = []
 
 
 func _h(n: float) -> float:
@@ -28,67 +50,79 @@ func _h(n: float) -> float:
 	return s - floor(s)
 
 
+func _fl(f: int) -> Dictionary:
+	var j := f - 1
+	var w := 300.0 - j * 4
+	return {"w": w, "y": GY - (j + 1) * FH, "x0": TX - w / 2}
+
+
 func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		var p: Vector2 = e.position / _scale()
-		var v: float = game.do_click()
-		shake = 4.0
-		pops.append({"p": p, "t": 0.0, "v": "+" + game.fmt(v)})
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT): return
+	var p: Vector2 = (e.position - origin) / sc
+	var f := -1
+	if p.x < 215: f = 0
+	elif p.x > AX - 75: f = game.ASM
+	else:
+		for k in range(1, game.ASM):
+			var g := _fl(k)
+			if p.x >= g.x0 and p.x <= g.x0 + g.w and p.y >= g.y and p.y <= g.y + FH: f = k
+	if f < 0: return
+	var res: String = game.click_factory(f)
+	if res == "": return
+	game.sfx("click")
+	shake = 1.5 if res == "sem material" else 3.0
+	pops.append({"p": p, "t": 0.0, "v": res})
+	if f == 0:
 		for i in 6:
-			parts.append({"p": Vector2(MX, GY - 70), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1)), "l": 1.0, "c": Color("c8ccd6")})
-
-
-func _scale() -> Vector2:
-	return Vector2(size.x / W, size.y / H)
+			parts.append({"p": Vector2(MX, GY - 70), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1)), "l": 1.0, "c": Color("9a8f80")})
 
 
 func _process(dt: float) -> void:
+	dt = minf(dt, 0.1)
 	t += dt
+	for f in 10:
+		if game.run[f] > 0.0: anim[f] += dt
+		var s: int = game.stage_of(game.lv[f])
+		if s > last_st[f] and last_st[f] >= 0:
+			flash[f] = 1.0; shake = 6.0
+			game.sfx("stage")
+		last_st[f] = s
 	for s in smoke:
 		s.p += Vector2(0.2, -0.4) * 60.0 * dt; s.r += 3.6 * dt; s.l -= 0.48 * dt
 	smoke = smoke.filter(func(s): return s.l > 0.0)
 	for p in parts:
 		p.p += p.v * 60.0 * dt; p.v.y += 15.0 * dt; p.l -= 1.8 * dt
 	parts = parts.filter(func(p): return p.l > 0.0)
-	for p in pops:
-		p.t += dt
+	for p in pops: p.t += dt
 	pops = pops.filter(func(p): return p.t < 1.0)
 	shake *= pow(0.8, dt * 60.0)
 	if shake < 0.3: shake = 0.0
 	queue_redraw()
 
 
+# ---------- primitivas ----------
 func R(x: float, y: float, w: float, h: float, c: Color) -> void:
 	draw_rect(Rect2(x, y, w, h), c)
 
 
-func _draw() -> void:
-	var off := Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
-	base = Transform2D.IDENTITY.scaled(_scale())
-	base.origin = off * _scale()
-	draw_set_transform_matrix(base)
-	var e: int = game.era()
-	_sky(e)
-	_ground()
-	for i in 5:
-		var st := _stage_of(game.gens[i])
-		if st > last_st[i] and last_st[i] >= 0:
-			flash[i] = 1.0
-			shake = 6.0
-			game.sfx("stage")
-		last_st[i] = st
-	_tower()
-	_old_machine()
-	for s in smoke:
-		draw_circle(s.p, s.r, Color(0.8, 0.8, 0.8, maxf(0.0, s.l) * 0.5))
-	for p in parts:
-		var c: Color = p.c
-		c.a = maxf(0.0, p.l)
-		R(p.p.x, p.p.y, 3, 3, c)
-	var font := ThemeDB.fallback_font
-	for p in pops:
-		var pos: Vector2 = p.p + Vector2(-20, -p.t * 50.0)
-		draw_string(font, pos, p.v, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.71, 0.28, 1.0 - p.t))
+func _line(a: Vector2, b: Vector2, c: Color, w := 3.0) -> void:
+	draw_line(a, b, c, w)
+
+
+func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([a, b, c]), col)
+
+
+func _txt(s: String, p: Vector2, size: int, col: Color) -> void:  # centralizado em p.x
+	p.x -= font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / 2.0
+	draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+func _dashed(x: float, y: float, w: float, h: float, c: Color) -> void:
+	draw_dashed_line(Vector2(x, y), Vector2(x + w, y), c, 2.0, 6.0)
+	draw_dashed_line(Vector2(x + w, y), Vector2(x + w, y + h), c, 2.0, 6.0)
+	draw_dashed_line(Vector2(x + w, y + h), Vector2(x, y + h), c, 2.0, 6.0)
+	draw_dashed_line(Vector2(x, y + h), Vector2(x, y), c, 2.0, 6.0)
 
 
 func _gear(c: Vector2, r: float, a: float) -> void:
@@ -100,192 +134,268 @@ func _gear(c: Vector2, r: float, a: float) -> void:
 	draw_circle(c, r / 3.0, Color("333333"))
 
 
-func _lerp_col(a: Array, b: Array, k: float) -> Color:
-	return Color8(int(lerpf(a[0], b[0], k)), int(lerpf(a[1], b[1], k)), int(lerpf(a[2], b[2], k)))
+func _hex(c: Vector2, r: float) -> void:
+	var pts := PackedVector2Array()
+	for k in 6: pts.append(c + Vector2(cos(k * PI / 3), sin(k * PI / 3)) * r)
+	draw_colored_polygon(pts, Color("ccccdd"))
+
+
+func _puff(p: Vector2, chance: float) -> void:
+	if randf() < chance: smoke.append({"p": p, "r": 5.0, "l": 1.0})
+
+
+func _chimney(px: float, top: float) -> void:
+	R(px, top - 30, 10, 30, Color("444444")); R(px - 2, top - 33, 14, 4, Color("333333"))
+	_puff(Vector2(px + 5, top - 36), 0.04)
+
+
+# ---------- cena ----------
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+	sc = minf(size.x / W, size.y / H)
+	origin = (size - Vector2(W, H) * sc) / 2.0
+	base = Transform2D.IDENTITY.scaled(Vector2(sc, sc))
+	base.origin = origin + Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) * sc
+	draw_set_transform_matrix(base)
+	_sky(game.era())
+	_mine()
+	_belts()
+	for f in range(game.ASM - 1, 0, -1): _floor(f)
+	var any_run := false
+	for f in range(1, game.ASM):
+		if game.run[f] > 0.0: any_run = true
+	if any_run:
+		var rt := GY - 8 * FH
+		R(TX - 160, rt - 6, 320, 6, Color("333333"))
+		_chimney(TX - 130, rt - 6); _chimney(TX - 105, rt - 6)
+	_assembly()
+	for s in smoke:
+		draw_circle(s.p, s.r, Color(0.8, 0.8, 0.8, maxf(0.0, s.l) * 0.5))
+	for p in parts:
+		var c: Color = p.c
+		c.a = maxf(0.0, p.l)
+		R(p.p.x, p.p.y, 3, 3, c)
+	for p in pops:
+		var col := Color(1, 0.54, 0.54, 1.0 - p.t) if p.v == "sem material" else Color(1, 0.71, 0.28, 1.0 - p.t)
+		_txt(p.v, p.p + Vector2(0, -p.t * 50.0), 18, col)
 
 
 func _sky(e: int) -> void:
 	var tops := [[70, 110, 160], [60, 80, 120], [45, 55, 90], [30, 35, 65], [5, 5, 20]]
 	var bots := [[190, 205, 215], [170, 170, 180], [150, 140, 140], [120, 100, 90], [25, 20, 50]]
-	var top := _lerp_col(tops[e], tops[e], 0)
-	var bot := _lerp_col(bots[e], bots[e], 0)
+	var top := Color8(tops[e][0], tops[e][1], tops[e][2])
+	var bot := Color8(bots[e][0], bots[e][1], bots[e][2])
 	var n := 30
 	for i in n:
-		var k := float(i) / n
-		R(0, GY * k, W, GY / n + 1, top.lerp(bot, k))
+		R(0, GY * i / n, W, GY / n + 1, top.lerp(bot, float(i) / n))
 	if e >= 3:
-		var a := 0.4 if e == 3 else 1.0
-		for s in stars:
-			R(s.x, s.y, s.z, s.z, Color(1, 1, 1, a))
+		for s in stars: R(s.x, s.y, s.z, s.z, Color(1, 1, 1, 0.4 if e == 3 else 1.0))
 	if e == 4:
-		draw_circle(Vector2(820, 90), 55, Color("b05a3a"))
-		draw_circle(Vector2(805, 75), 40, Color("e8875a"))
-		R(140, 60, 60, 8, Color("99aaaa")); R(165, 50, 10, 28, Color("ccccdd"))
-		R(120, 62, 20, 4, Color("4488ff")); R(200, 62, 20, 4, Color("4488ff"))
+		draw_circle(Vector2(830, 110), 50, Color("b05a3a"))
+		draw_circle(Vector2(818, 98), 38, Color("e8875a"))
 	if e < 3:
 		for i in 4:
 			var cx := fmod(i * 260.0 + t * 8.0, W + 200.0) - 100.0
 			var c := Color(1, 1, 1, 0.5)
-			R(cx, 50 + i * 22, 90, 16, c); R(cx + 15, 42 + i * 22, 50, 14, c)
-
-
-func _ground() -> void:
+			R(cx, 50 + i * 26, 90, 16, c); R(cx + 15, 42 + i * 26, 50, 14, c)
+	for i in 32:
+		var h := 30.0 + _h(i + 50) * 90.0
+		R(i * 30, GY - h, 24, h, Color(0, 0, 0, 0.16))
 	R(0, GY, W, H - GY, Color("2b2a2a")); R(0, GY, W, 6, Color("3a3836"))
-	for i in range(0, int(W), 48):
-		R(i, GY + 30, 26, 3, Color(1, 1, 1, 0.07))
+	for i in range(0, int(W), 48): R(i, GY + 30, 26, 3, Color(1, 1, 1, 0.07))
 
 
-# Torre industrial: um andar por produto, cada andar evolui com o nível
-const TX := 560.0
-const FH := 46.0
-const COL := ["7a6a58", "a0523d", "587a5a", "5a5f70", "dde2ea"]
-const TRIM := ["4a3f34", "6b3324", "34503a", "3d4150", "999aaa"]
-const FN := ["Mineração", "Parafusos", "Engrenagens", "Complexo", "Espaço"]
-var launching := false
-var last_st: Array = [-1, -1, -1, -1, -1]
-var flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
-
-
-func _stage_of(l: int) -> int:  # níveis 1, 10, 25, 50
-	if l < 1: return -1
-	if l < 10: return 0
-	if l < 25: return 1
-	if l < 50: return 2
-	return 3
-
-
-func _puff(p: Vector2, chance: float) -> void:
-	if randf() < chance:
-		smoke.append({"p": p, "r": 5.0, "l": 1.0})
-
-
-func _line(a: Vector2, b: Vector2, c: Color, w := 3.0) -> void:
-	draw_line(a, b, c, w)
-
-
-func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([a, b, c]), col)
-
-
-func _text(p: Vector2, s: String, size: int, c: Color, center := false) -> void:
-	var f := ThemeDB.fallback_font
-	if center:
-		p.x -= f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / 2.0
-	draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
-
-
-func _chimney(px: float, top: float, w: float) -> void:
-	R(px, top - 30, w, 30, Color("444444")); R(px - 2, top - 33, w + 4, 4, Color("333333"))
-	_puff(Vector2(px + w / 2, top - 36), 0.06)
-
-
-func _belt(x0: float, x1: float, y: float, n: int) -> void:
-	R(x0, y, x1 - x0, 5, Color("333333"))
-	for m in n:
-		R(x0 + fmod(t * 30.0 + m * (x1 - x0) / n, x1 - x0), y - 5, 5, 5, Color("9a8f80"))
-
-
-func _floor(k: int) -> void:
-	var l: int = game.gens[k]
-	var st := _stage_of(l)
-	var w := 340.0 - k * 10
-	var y := GY - (k + 1) * FH
-	var x0 := TX - w / 2
-	if st < 0:
-		draw_rect(Rect2(x0, y, w, FH), Color(1, 1, 1, 0.2), false, 2.0)
-		_text(Vector2(TX, y + FH / 2 + 4), "Andar %d · %s · bloqueado" % [k + 1, FN[k]], 12, Color(1, 1, 1, 0.4), true)
+func _mine() -> void:
+	var l: int = game.lv[0]
+	var st: int = game.stage_of(l)
+	if l < 1:  # máquina velha
+		var x0 := MX - 45
+		var y0 := GY - 90
+		R(x0, y0, 90, 90, Color("7a6a58")); R(x0 + 10, y0 + 12, 70, 26, Color("232830"))
+		R(x0 + 14, y0 + 16, 10 + fmod(t * 40.0, 60.0), 18, Color("ffb547")); R(x0 + 65, y0 - 24, 12, 24, Color("555555"))
+		_gear(Vector2(x0 + 30, y0 + 66), 13, t * 2.0); _gear(Vector2(x0 + 62, y0 + 66), 10, -t * 2.6)
+		_puff(Vector2(x0 + 71, y0 - 26), 0.1)
+		_txt("Clique para minerar", Vector2(MX, GY + 18), 11, Color("dddddd"))
 		return
-	R(x0, y, w, FH, Color(COL[k])); R(x0 + 8, y + 6, w - 16, FH - 12, Color("161a22"))
-	R(x0 - 4, y + FH - 5, w + 8, 5, Color("d4a72c") if st >= 3 else Color(TRIM[k]))
+	var w := 80.0 + st * 12
+	var h := 40.0 + st * 8
+	var top := GY - h
+	R(MX - w / 2, top, w, h, Color("7a6a58")); R(MX - w / 2 - 3, top - 6, w + 6, 6, Color("4a3f34"))
+	for k in (2 if st >= 2 else 1):
+		var tx := MX + (w / 2 - 14 if k == 1 else -w / 2 + 14)
+		var th := 70.0 + st * 22
+		_line(Vector2(tx - 11, top), Vector2(tx, top - th), Color("888888"))
+		_line(Vector2(tx + 11, top), Vector2(tx, top - th), Color("888888"))
+		_line(Vector2(tx - 7, top - th / 2), Vector2(tx + 7, top - th / 2), Color("888888"), 2.0)
+		_gear(Vector2(tx, top - th), 8, anim[0] * 3 * (-1 if k == 1 else 1))
+	R(MX - w / 2 + 10, top + 12, w - 20, h - 24, Color("232830"))
+	for k in 1 + st: R(MX - w / 2 + 16 + k * 22, top + h - 24, 14, 12, Color("9a8f80"))
+	if st >= 3 and sin(t * 4) > 0: R(MX - w / 2 + 10, top - 70 - 66 - 6, 6, 6, Color("ff3333"))
+	if game.run[0] > 0.0: _puff(Vector2(MX + w / 2 - 8, top - 8), 0.05)
+	_txt("Mina · Nv %d" % l, Vector2(MX, GY + 18), 11, Color("dddddd"))
+
+
+func _unit(f: int, px: float, ry: float, b: float, rh: float, a: float, j: int, on: bool) -> void:
+	match f:
+		1:
+			R(px - 13, b - 22, 26, 22, Color("4a2418"))
+			R(px - 9, b - 16, 18, 12, (Color("ff8a2a") if sin(a * 8 + j) > 0 else Color("ff6a1a")) if on else Color("555533"))
+			R(px - 5, b - 20, 10, 3, Color("222222"))
+		2:
+			var d := absf(sin(a * 3 + j)) * 8 if on else 0.0
+			R(px - 12, ry + 1, 24, 6, Color("aaaabb")); R(px - 9, ry + 7, 18, d, Color("888899"))
+			R(px - 12, b - 5, 24, 5, Color("333333")); R(px - 10, b - 7, 20, 2, Color("cfd8e2"))
+		3:
+			var d := absf(sin(a * 3 + j)) * 9 if on else 0.0
+			R(px - 9, ry + 1, 18, 9, Color("4a6a8a")); R(px - 3, ry + 10, 6, d, Color("aaaabb"))
+			for m in 3: _hex(Vector2(px - 9 + m * 9, b - 4), 3)
+		4:
+			_gear(Vector2(px, ry + rh / 2.0), 10.0 + (j % 2) * 4, a * 2 * (-1 if j % 2 == 1 else 1))
+		5:
+			R(px - 8, b - 24, 16, 24, Color("9fb0b8")); R(px - 8, b - 24, 4, 24, Color("cfe0e6"))
+			R(px - 8, b - 27, 16, 3, Color("6a7a82")); R(px - 8, b - 4, 16, 3, Color("6a7a82"))
+		6:
+			R(px - 15, b - 20, 30, 20, Color("9aa4b4"))
+			for m in 4:
+				R(px - 12 + m * 8, b - 17, 3, 3, Color("555566")); R(px - 12 + m * 8, b - 7, 3, 3, Color("555566"))
+			R(px - 15, b - 11, 30, 2, Color("6a7384"))
+		7:
+			R(px - 6, b - 24, 12, 16, Color("aaaabb"))
+			_tri(Vector2(px - 8, b - 8), Vector2(px + 8, b - 8), Vector2(px + 11, b - 1), Color("666666"))
+			_tri(Vector2(px - 8, b - 8), Vector2(px - 11, b - 1), Vector2(px + 11, b - 1), Color("666666"))
+			if on: R(px - 3, b - 1, 6, 3 + randf() * 3, Color("ffb547"))
+		8:
+			R(px - 15, b - 20, 30, 18, Color("1d6b3a"))
+			_line(Vector2(px - 12, b - 14), Vector2(px + 12, b - 14), Color("8fdc9f"), 1.0)
+			_line(Vector2(px - 12, b - 8), Vector2(px + 4, b - 8), Color("8fdc9f"), 1.0)
+			for m in 3: R(px - 11 + m * 9, b - 19, 4, 4, Color("ff5a5a") if (on and sin(a * 6 + m + j) > 0) else Color("5a2a2a"))
+
+
+func _floor(f: int) -> void:
+	var l: int = game.lv[f]
+	var st: int = game.stage_of(l)
+	var g := _fl(f)
+	var w: float = g.w
+	var y: float = g.y
+	var x0: float = g.x0
+	if l < 1:
+		_dashed(x0, y, w, FH, Color(1, 1, 1, 0.22))
+		_txt("Andar %d · %s · bloqueado" % [f, game.F[f].short], Vector2(TX, y + FH / 2 + 4), 12, Color(1, 1, 1, 0.33))
+		return
+	R(x0, y, w, FH, Color(COL[f])); R(x0 + 8, y + 6, w - 16, FH - 12, Color("161a22"))
+	R(x0 - 4, y + FH - 5, w + 8, 5, Color("d4a72c") if st >= 3 else Color(TR[f]))
 	if st >= 2:
 		draw_rect(Rect2(x0 + 8, y + 6, w - 16, FH - 12), Color("d4a72c") if st >= 3 else Color("c0c8d4"), false, 2.0)
 	var ry := y + 6
 	var rh := FH - 12
-	var fl := ry + rh
+	var b := ry + rh
 	var ax0 := x0 + 18
 	var ax1 := x0 + w - 116
 	var n := 1 + st
+	var on: bool = game.run[f] > 0.0
 	for j in n:
-		var px := ax0 + (ax1 - ax0) * (j + 0.5) / n
-		match k:
-			0:
-				_gear(Vector2(px, ry + 11), 8, t * 3)
-				_line(Vector2(px, ry + 18), Vector2(px, fl), Color("888888"))
-				for m in 3:
-					R(px - 7 + m * 5, ry + 10 + fmod(t * 40 + m * 17 + j * 9, rh - 12), 4, 4, Color("9a8f80"))
-			1:
-				var d := absf(sin(t * 3 + j)) * 9
-				R(px - 9, ry + 1, 18, 9, Color("4a6a8a")); R(px - 3, ry + 10, 6, d, Color("aaaabb"))
-			2:
-				_gear(Vector2(px, ry + rh / 2.0), 10.0 + (j % 2) * 4, t * 2 * (-1 if j % 2 == 1 else 1))
-			3:
-				R(px - 11, fl - 16, 22, 16, Color("8a90a0")); R(px + 4, fl - 26, 5, 10, Color("555555")); R(px - 7, fl - 12, 6, 6, Color("ffd86b"))
-				if randf() < 0.04:
-					parts.append({"p": Vector2(px, fl - 10), "v": Vector2(randf_range(-2, 2), randf_range(-3, -1)), "l": 0.5, "c": Color("ffb547")})
-			4:
-				R(px - 4, fl - 26, 8, 24, Color("eeeeee")); _tri(Vector2(px - 4, fl - 26), Vector2(px + 4, fl - 26), Vector2(px, fl - 34), Color("cc3333"))
-				R(px - 4, fl - 14, 8, 3, Color("cc3333"))
-				_tri(Vector2(px - 4, fl - 6), Vector2(px - 9, fl - 2), Vector2(px - 4, fl - 2), Color("cc3333"))
-				_tri(Vector2(px + 4, fl - 6), Vector2(px + 9, fl - 2), Vector2(px + 4, fl - 2), Color("cc3333"))
-	if k == 0: _belt(ax0, ax1, fl - 5, 4)
-	if k == 1: _belt(ax0, ax1, fl - 5, 3 + st * 2)
+		_unit(f, ax0 + (ax1 - ax0) * (j + 0.5) / n, ry, b, rh, anim[f], j, on)
+	if not on: R(x0 + 8, y + 6, w - 16, FH - 12, Color(0, 0, 0, 0.55))
 	R(x0 + w - 108, y + 9, 100, 20, Color(0, 0, 0, 0.65))
-	_text(Vector2(x0 + w - 58, y + 23), "%s · Nv %d" % [FN[k], l], 11, Color.WHITE, true)
-	if flash[k] > 0.0:
-		R(x0 - 6, y - 2, w + 12, FH + 4, Color(1, 1, 1, flash[k] * 0.6))
-		flash[k] = maxf(0.0, flash[k] - 0.03)
+	_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + w - 58, y + 23), 11, Color.WHITE if on else Color("ff8a8a"))
+	if not on: _txt("sem material", Vector2(x0 + w - 58, y + 36), 9, Color("ff8a8a"))
+	if flash[f] > 0.0:
+		R(x0 - 6, y - 2, w + 12, FH + 4, Color(1, 1, 1, flash[f] * 0.6))
+		flash[f] = maxf(0.0, flash[f] - 0.03)
 
 
-func _tower() -> void:
-	for i in 26:
-		var h := 30.0 + _h(i + 50) * 80.0
-		R(190 + i * 30, GY - h, 24, h, Color(0, 0, 0, 0.19))
-	if game.gens[0] > 0:
-		var span := TX - 170 - 160
-		R(160, GY - 10, span, 6, Color("333333"))
-		for m in 6:
-			R(160 + fmod(t * 35.0 + m * 40.0, span), GY - 16, 6, 6, Color("9a8f80"))
-	for k in 5:
-		_floor(k)
-	var rt := GY - 5 * FH
-	var c3 := _stage_of(game.gens[3])
-	if game.gens[4] > 0 or game.gens[3] > 0:
-		R(TX - 176, rt - 6, 352, 6, Color("333333"))
-	if c3 >= 0:
-		for k in c3 + 1:
-			_chimney(TX - 160 + k * 24, rt - 6, 10)
-	if game.gens[4] > 0: # foguete no topo
-		var st := _stage_of(game.gens[4])
-		var rx := TX + 80
-		var rh := 26.0 + st * 8
-		var rw := 10.0 + st * 2
-		var ph := fmod(t, 14.0)
-		var dy := pow(ph - 11.0, 2) * 45.0 if ph > 11.0 else 0.0
-		if ph > 11.0 and not launching:
-			game.sfx("launch")
-		launching = ph > 11.0
-		R(rx - 24, rt - 10, 48, 4, Color("777777"))
-		_line(Vector2(rx - 20, rt - 6), Vector2(rx - 20, rt - 6 - rh - 8), Color("666666"))
-		if dy < 420.0:
-			var ry := rt - 6 - dy
-			R(rx - rw / 2, ry - rh, rw, rh, Color("eeeeee")); R(rx - rw / 2, ry - rh * 0.55, rw, 3, Color("cc3333"))
-			_tri(Vector2(rx - rw / 2, ry - rh), Vector2(rx + rw / 2, ry - rh), Vector2(rx, ry - rh - rw * 1.3), Color("cc3333"))
-			_tri(Vector2(rx - rw / 2, ry - 5), Vector2(rx - rw / 2 - 7, ry), Vector2(rx - rw / 2, ry), Color("cc3333"))
-			_tri(Vector2(rx + rw / 2, ry - 5), Vector2(rx + rw / 2 + 7, ry), Vector2(rx + rw / 2, ry), Color("cc3333"))
-			if dy > 0.0:
-				R(rx - 3, ry, 6, 10, Color("ffb547"))
-				parts.append({"p": Vector2(rx, ry + 8), "v": Vector2(randf_range(-1, 1), randf_range(1, 4)), "l": 0.7, "c": Color("ffb547")})
+func _belts() -> void:
+	var tl := TX - 150
+	if game.lv[1] >= 1:
+		R(170, GY - 10, tl - 170, 6, Color("333333"))
+		var on: bool = game.run[0] > 0.0
+		for m in 7:
+			R(170 + fmod((t * 35.0 if on else 0.0) + m * (tl - 170) / 7.0, tl - 170), GY - 16, 6, 6, Color("9a8f80"))
+	var top := 0
+	for f in range(1, game.ASM):
+		if game.lv[f] >= 1: top = f
+	if top >= 2:
+		var rx := TX - 158
+		var y1: float = _fl(top).y + FH / 2
+		R(rx, y1, 4, GY - y1, Color("333333"))
+		for m in 8:
+			R(rx - 1, GY - fmod(t * 30.0 + m * (GY - y1) / 8.0, GY - y1), 6, 4, Color("8a8f9a"))
+	if game.lv[game.ASM] >= 1:
+		var ax := AX - 60
+		var rx := TX + 156
+		var y0: float = _fl(maxi(5, top)).y + FH / 2
+		var v := GY - 10 - y0
+		R(rx, y0, 4, v, Color("333333")); R(rx, GY - 10, ax - rx, 6, Color("333333"))
+		var length := v + (ax - rx)
+		for m in 10:
+			var d := fmod((t * 35.0 if game.run[game.ASM] > 0.0 else 0.0) + m * length / 10.0, length)
+			if d < v: R(rx - 1, y0 + d, 5, 5, Color("c8ccd6"))
+			else: R(rx + d - v, GY - 16, 5, 5, Color("c8ccd6"))
 
 
-func _old_machine() -> void:
-	var x0 := MX - 45.0
-	var y0 := GY - 90.0
-	R(x0, y0, 90, 90, Color("8d9bb0") if game.ups.size() > 1 else Color("7a6a58"))
-	R(x0 + 10, y0 + 12, 70, 26, Color("232830"))
-	R(x0 + 14, y0 + 16, 10 + fmod(t * 40.0, 60.0), 18, Color("ffb547"))
-	R(x0 + 65, y0 - 24, 12, 24, Color("555555"))
-	_gear(Vector2(x0 + 30, y0 + 66), 13, t * 2.0)
-	_gear(Vector2(x0 + 62, y0 + 66), 10, -t * 2.6)
-	_puff(Vector2(x0 + 71, y0 - 26), 0.12)
-
-
+func _assembly() -> void:
+	var l: int = game.lv[game.ASM]
+	if l < 1:
+		_dashed(AX - 70, GY - 120, 140, 120, Color(1, 1, 1, 0.22))
+		_txt("Montagem do foguete · bloqueada", Vector2(AX, GY - 55), 11, Color(1, 1, 1, 0.33))
+		return
+	var py := GY - 8
+	var inst: Dictionary = game.inst
+	var req: Dictionary = game.REQ
+	var fr := func(k: String) -> float: return float(inst[k]) / req[k]
+	R(AX - 60, py, 120, 8, Color("777777"))
+	_line(Vector2(AX - 52, py), Vector2(AX - 52, py - 270), Color("666666"), 6.0)
+	var yy := py - 14
+	while yy > py - 270:
+		_line(Vector2(AX - 52, yy), Vector2(AX - 34, yy), Color("555555")); yy -= 18
+	var launch: float = game.launch
+	var dy := pow(launch - 6.0, 2) * 70.0 if launch > 6.0 else 0.0
+	if launch >= 6.0 and not launched:
+		launched = true
+		game.sfx("launch")
+	draw_set_transform_matrix(base * Transform2D(0.0, Vector2(0, -dy)))
+	var bx := AX - 20
+	var bw := 40.0
+	var eng := 48.0
+	var hull := 130.0
+	var nose := 52.0
+	var hy := py - eng - hull
+	var oc := Color(1, 1, 1, 0.33)
+	_dashed(bx, hy, bw, hull, oc)
+	draw_dashed_line(Vector2(bx, hy), Vector2(AX, hy - nose), oc, 1.5, 4.0)
+	draw_dashed_line(Vector2(AX, hy - nose), Vector2(bx + bw, hy), oc, 1.5, 4.0)
+	_dashed(bx + 4, py - eng, bw - 8, eng, oc)
+	var hc: float = hull * fr.call("casco")
+	if hc > 0.0:
+		R(bx, hy + hull - hc, bw, hc, Color("eef0f4")); R(bx, hy + hull - hc, 5, hc, Color.WHITE)
+	if hc > 10.0:
+		var y := hy + hull - 8
+		while y > hy + hull - hc:
+			R(bx, y, bw, 3, Color("cc3333")); y -= 22
+	var tc: float = hull * 0.55 * fr.call("tanque")
+	if tc > 0.0:
+		R(bx + 8, hy + hull - 8 - tc, bw - 16, tc, Color("5aa0e0")); R(bx + 8, hy + hull - 8 - tc, 4, tc, Color("88aacc"))
+	var fm: float = fr.call("motor")
+	for k in 3:
+		var ex := bx + 8 + k * 12
+		if fm > k / 3.0:
+			_tri(Vector2(ex - 2, py - eng + 8), Vector2(ex + 10, py - eng + 8), Vector2(ex + 4, py - 2), Color("888899") if fm >= (k + 1) / 3.0 else Color("666677"))
+			R(ex, py - eng, 8, 10, Color("aaaabb"))
+	var av: float = fr.call("avionica")
+	_tri(Vector2(bx, hy), Vector2(bx + bw, hy), Vector2(AX, hy - nose), Color(0.8, 0.2, 0.2, 0.15 + 0.85 * av))
+	if fr.call("casco") >= 1.0:
+		_tri(Vector2(bx, py - 30), Vector2(bx - 14, py - eng + 10), Vector2(bx, py - eng + 10), Color("cc3333"))
+		_tri(Vector2(bx + bw, py - 30), Vector2(bx + bw + 14, py - eng + 10), Vector2(bx + bw, py - eng + 10), Color("cc3333"))
+	if launch >= 3.0:
+		var p := 1.0 if launch > 6.0 else (launch - 3.0) / 3.0
+		R(AX - 8, py, 16, 8 + p * 40 * (randf() + 0.5), Color("ffb547"))
+		R(AX - 4, py, 8, 4 + p * 30 * (randf() + 0.5), Color("fff3b0"))
+		for i in 2:
+			parts.append({"p": Vector2(AX + randf_range(-8, 8), py + 20 - dy), "v": Vector2(randf_range(-3, 3), randf_range(1, 3)), "l": 0.9, "c": Color("c8ccd6")})
+	draw_set_transform_matrix(base)
+	if launch >= 0.0 and launch < 6.0:
+		_txt(str(maxi(1, ceili(6.0 - launch))), Vector2(AX, GY - 330), 26, Color("ffb547"))
+	_txt("Montagem · Nv %d" % l, Vector2(AX, GY + 18), 11, Color("dddddd"))
+	if flash[game.ASM] > 0.0:
+		R(AX - 70, GY - 330, 140, 330, Color(1, 1, 1, flash[game.ASM] * 0.6))
+		flash[game.ASM] = maxf(0.0, flash[game.ASM] - 0.03)
