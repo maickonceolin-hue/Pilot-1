@@ -22,6 +22,7 @@ var anim: Array = []
 var flash: Array = []
 var last_st: Array = []
 var launched := false
+var hit := 0.0
 var stars: Array = []
 var base := Transform2D.IDENTITY
 var sc := 1.0
@@ -73,8 +74,9 @@ func _gui_input(e: InputEvent) -> void:
 	shake = 1.5 if res == "sem material" else 3.0
 	pops.append({"p": p, "t": 0.0, "v": res})
 	if f == 0:
-		for i in 6:
-			parts.append({"p": Vector2(MX, GY - 70), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1)), "l": 1.0, "c": Color("9a8f80")})
+		hit = 0.25
+		for i in 8:
+			parts.append({"p": Vector2(MX + 24, GY - _hill_h(MX + 24)), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1.5)), "l": 1.0, "c": Color("6b4a2e") if i % 2 == 0 else Color("64b04a")})
 
 
 func _process(dt: float) -> void:
@@ -95,6 +97,7 @@ func _process(dt: float) -> void:
 	parts = parts.filter(func(p): return p.l > 0.0)
 	for p in pops: p.t += dt
 	pops = pops.filter(func(p): return p.t < 1.0)
+	hit = maxf(0.0, hit - dt)
 	shake *= pow(0.8, dt * 60.0)
 	if shake < 0.3: shake = 0.0
 	queue_redraw()
@@ -205,33 +208,89 @@ func _sky(e: int) -> void:
 	for i in range(0, int(W), 48): R(i, GY + 30, 26, 3, Color(1, 1, 1, 0.07))
 
 
+func _hill_h(x: float) -> float:  # altura do morro (cúpula) em x
+	var u := (x - MX) / 88.0
+	return 66.0 * pow(maxf(0.0, 1.0 - u * u), 0.7)
+
+
+func _hill() -> void:
+	var top := PackedVector2Array()
+	var xx := MX - 88.0
+	while xx <= MX + 88.0 + 0.1:
+		top.append(Vector2(xx, GY - _hill_h(xx)))
+		xx += 4.0
+	var body := PackedVector2Array(top)
+	body.append(Vector2(MX + 88, GY)); body.append(Vector2(MX - 88, GY))
+	draw_colored_polygon(body, Color("6b4a2e"))
+	# terra: manchas e pedrinhas
+	for i in 26:
+		var px := MX - 80 + _h(i * 3.1) * 160.0
+		var hh := _hill_h(px)
+		if hh < 12.0: continue
+		var py := GY - 4 - _h(i * 7.7 + 3) * (hh - 16.0)
+		R(px, py, 4 + _h(i) * 4, 3, Color("8a6a44") if i % 3 else Color("4f3620"))
+	for i in 5:  # veios de minério
+		var px := MX - 60 + _h(i * 5.3 + 1) * 120.0
+		var hh := _hill_h(px)
+		R(px, GY - 8 - _h(i * 2.9) * (hh - 22.0), 5, 4, Color("b8c0cc"))
+	# grama no topo
+	var g := PackedVector2Array()
+	for p in top: g.append(p + Vector2(0, 3))
+	draw_polyline(g, Color("3f8a3a"), 9.0)
+	draw_polyline(top, Color("64b04a"), 3.0)
+	for i in 14:  # tufos
+		var px := MX - 76 + i * 11.5
+		var hh := _hill_h(px)
+		if hh > 8.0: R(px, GY - hh - 6, 2, 4, Color("64b04a"))
+
+
 func _mine() -> void:
 	var l: int = game.lv[0]
 	var st: int = game.stage_of(l)
-	if l < 1:  # máquina velha
-		var x0 := MX - 45
-		var y0 := GY - 90
-		R(x0, y0, 90, 90, Color("7a6a58")); R(x0 + 10, y0 + 12, 70, 26, Color("232830"))
-		R(x0 + 14, y0 + 16, 10 + fmod(t * 40.0, 60.0), 18, Color("ffb547")); R(x0 + 65, y0 - 24, 12, 24, Color("555555"))
-		_gear(Vector2(x0 + 30, y0 + 66), 13, t * 2.0); _gear(Vector2(x0 + 62, y0 + 66), 10, -t * 2.6)
-		_puff(Vector2(x0 + 71, y0 - 26), 0.1)
-		_txt("Clique para minerar", Vector2(MX, GY + 18), 11, Color("dddddd"))
+	_hill()
+	if l < 1:  # morro de terra: clique para minerar
+		var hp := Vector2(MX + 24, GY - _hill_h(MX + 24))
+		var swing := -0.9 + sin(hit / 0.25 * PI) * 1.1 if hit > 0.0 else -0.9
+		draw_set_transform_matrix(base * Transform2D(swing, hp))
+		_line(Vector2(0, 0), Vector2(0, -34), Color("8a5a2a"), 4.0)  # cabo da picareta
+		_line(Vector2(-13, -34), Vector2(13, -34), Color("aab0bb"), 5.0)
+		draw_set_transform_matrix(base)
+		_txt("Clique no morro para minerar", Vector2(MX, GY + 18), 11, Color("dddddd"))
 		return
-	var w := 80.0 + st * 12
-	var h := 40.0 + st * 8
-	var top := GY - h
-	R(MX - w / 2, top, w, h, Color("7a6a58")); R(MX - w / 2 - 3, top - 6, w + 6, 6, Color("4a3f34"))
-	for k in (2 if st >= 2 else 1):
-		var tx := MX + (w / 2 - 14 if k == 1 else -w / 2 + 14)
-		var th := 70.0 + st * 22
-		_line(Vector2(tx - 11, top), Vector2(tx, top - th), Color("888888"))
-		_line(Vector2(tx + 11, top), Vector2(tx, top - th), Color("888888"))
-		_line(Vector2(tx - 7, top - th / 2), Vector2(tx + 7, top - th / 2), Color("888888"), 2.0)
-		_gear(Vector2(tx, top - th), 8, anim[0] * 3 * (-1 if k == 1 else 1))
-	R(MX - w / 2 + 10, top + 12, w - 20, h - 24, Color("232830"))
-	for k in 1 + st: R(MX - w / 2 + 16 + k * 22, top + h - 24, 14, 12, Color("9a8f80"))
-	if st >= 3 and sin(t * 4) > 0: R(MX - w / 2 + 10, top - 70 - 66 - 6, 6, 6, Color("ff3333"))
-	if game.run[0] > 0.0: _puff(Vector2(MX + w / 2 - 8, top - 8), 0.05)
+	var cols := [Color("e5b23a"), Color("e07a2a"), Color("7a8fa8"), Color("d4a72c")]
+	var body_c: Color = cols[clampi(st, 0, 3)]
+	var n := 1 + st
+	for i in n:
+		var px: float = MX if n == 1 else MX - 54.0 + 108.0 * i / (n - 1)
+		var ys: float = GY - _hill_h(px)
+		var mh := 100.0 + st * 10
+		var ph: float = anim[0] * 2.4 + i * 1.3
+		var d: float = (1.0 - cos(ph)) / 2.0
+		var cy: float = lerpf(ys - mh + 8, ys - 26, d)
+		var ls := 60.0
+		var tip: float = cy + 18 + ls
+		# estrutura (trilhos) e topo
+		_line(Vector2(px - 8, ys), Vector2(px - 8, ys - mh), Color("666a74"), 3.0)
+		_line(Vector2(px + 8, ys), Vector2(px + 8, ys - mh), Color("666a74"), 3.0)
+		_line(Vector2(px - 8, ys - mh * 0.5), Vector2(px + 8, ys - mh * 0.5), Color("666a74"), 2.0)
+		R(px - 13, ys - mh - 6, 26, 6, body_c)
+		_line(Vector2(px, ys - mh), Vector2(px, cy), Color("333333"), 1.5)  # cabo
+		# buraco no chão, eixo e broca (só a ponta entra na terra)
+		R(px - 10, ys - 1, 20, 5, Color("2a1c10"))
+		R(px - 3, cy + 18, 6, ls, Color("9aa0ac"))
+		var bt := tip - 26.0
+		_tri(Vector2(px - 8, bt), Vector2(px + 8, bt), Vector2(px, tip), Color("c8ccd6"))
+		for k in 4:  # espiral da broca girando
+			var yy: float = bt + fmod(k * 6.5 + anim[0] * 60.0, 26.0)
+			var w: float = 16.0 * (1.0 - (yy - bt) / 26.0)
+			R(px - w / 2, yy, w, 2, Color("6a707c"))
+		R(px - 11, cy, 22, 18, body_c); R(px - 11, cy, 22, 4, Color(1, 1, 1, 0.25))
+		R(px - 4, cy + 7, 8, 6, Color("222222"))
+		if tip > ys and game.run[0] > 0.0 and randf() < 0.3:
+			parts.append({"p": Vector2(px + randf_range(-7, 7), ys), "v": Vector2(randf_range(-2, 2), randf_range(-4, -1.5)), "l": 0.6, "c": Color("6b4a2e")})
+	if st >= 3 and sin(t * 4) > 0: R(MX - 3, GY - _hill_h(MX) - 100 - st * 10 - 16, 6, 6, Color("ff3333"))
+	# caçamba na saída da esteira
+	R(MX + 78, GY - 26, 22, 26, Color("555560")); R(MX + 76, GY - 30, 26, 5, Color("777785"))
 	_txt("Mina · Nv %d" % l, Vector2(MX, GY + 18), 11, Color("dddddd"))
 
 
@@ -321,10 +380,10 @@ func _floor(f: int) -> void:
 func _belts() -> void:
 	var tl := TX - 150
 	if game.lv[1] >= 1:
-		R(170, GY - 10, tl - 170, 6, Color("333333"))
+		R(190, GY - 10, tl - 190, 6, Color("333333"))
 		var on: bool = game.run[0] > 0.0
 		for m in 7:
-			R(170 + fmod((t * 35.0 if on else 0.0) + m * (tl - 170) / 7.0, tl - 170), GY - 16, 6, 6, Color("9a8f80"))
+			R(190 + fmod((t * 35.0 if on else 0.0) + m * (tl - 190) / 7.0, tl - 190), GY - 16, 6, 6, Color("9a8f80"))
 	var top := 0
 	for f in range(1, game.ASM):
 		if game.lv[f] >= 1: top = f

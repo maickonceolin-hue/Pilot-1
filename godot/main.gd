@@ -19,42 +19,44 @@ const ITEMS := [
 const IX := {"ferro": 0, "barra": 1, "chapa": 2, "parafuso": 3, "engrenagem": 4, "tanque": 5, "casco": 6, "motor": 7, "avionica": 8, "aleta": 9, "escudo": 10, "cabine": 11}
 # base = custo do nível 1; rate = ciclos/s por nível; in/out = [item, quantidade] por ciclo
 const F := [
-	{"n": "Mina de ferro", "short": "Mina", "base": 15.0, "rate": 0.5, "in": [], "out": [["ferro", 1]]},
-	{"n": "Fundição", "short": "Fundição", "base": 100.0, "rate": 0.5, "in": [["ferro", 2]], "out": [["barra", 1]]},
-	{"n": "Fábrica de chapas", "short": "Chapas", "base": 350.0, "rate": 0.4, "in": [["barra", 2]], "out": [["chapa", 1]]},
-	{"n": "Fábrica de parafusos", "short": "Parafusos", "base": 800.0, "rate": 0.5, "in": [["barra", 1]], "out": [["parafuso", 4]]},
-	{"n": "Fábrica de engrenagens", "short": "Engrenagens", "base": 1600.0, "rate": 0.3, "in": [["barra", 2]], "out": [["engrenagem", 1]]},
-	{"n": "Fábrica de tanques", "short": "Tanques", "base": 3500.0, "rate": 0.15, "in": [["chapa", 3]], "out": [["tanque", 1]]},
-	{"n": "Fábrica de casco", "short": "Casco", "base": 8000.0, "rate": 0.15, "in": [["chapa", 4], ["parafuso", 8]], "out": [["casco", 1]]},
-	{"n": "Fábrica de motores", "short": "Motores", "base": 15000.0, "rate": 0.1, "in": [["engrenagem", 3], ["parafuso", 6], ["barra", 2]], "out": [["motor", 1]]},
+	{"n": "Mina de ferro", "short": "Mina", "base": 15.0, "rate": 10.0, "in": [], "out": [["ferro", 1]]},
+	{"n": "Fundição", "short": "Fundição", "base": 100.0, "rate": 4.0, "in": [["ferro", 2]], "out": [["barra", 1]]},
+	{"n": "Fábrica de chapas", "short": "Chapas", "base": 350.0, "rate": 1.0, "in": [["barra", 2]], "out": [["chapa", 1]]},
+	{"n": "Fábrica de parafusos", "short": "Parafusos", "base": 800.0, "rate": 0.3, "in": [["barra", 1]], "out": [["parafuso", 4]]},
+	{"n": "Fábrica de engrenagens", "short": "Engrenagens", "base": 1600.0, "rate": 0.15, "in": [["barra", 2]], "out": [["engrenagem", 1]]},
+	{"n": "Fábrica de tanques", "short": "Tanques", "base": 3500.0, "rate": 0.06, "in": [["chapa", 3]], "out": [["tanque", 1]]},
+	{"n": "Fábrica de casco", "short": "Casco", "base": 8000.0, "rate": 0.06, "in": [["chapa", 4], ["parafuso", 8]], "out": [["casco", 1]]},
+	{"n": "Fábrica de motores", "short": "Motores", "base": 15000.0, "rate": 0.04, "in": [["engrenagem", 3], ["parafuso", 6], ["barra", 2]], "out": [["motor", 1]]},
 	{"n": "Eletrônica", "short": "Eletrônica", "base": 18000.0, "rate": 0.1, "in": [["barra", 3]], "out": [["avionica", 1]]},
-	{"n": "Fábrica de aletas", "short": "Aletas", "base": 12000.0, "rate": 0.15, "in": [["chapa", 2], ["parafuso", 4]], "out": [["aleta", 1]]},
-	{"n": "Escudo térmico", "short": "Escudo", "base": 18000.0, "rate": 0.12, "in": [["chapa", 4], ["barra", 2]], "out": [["escudo", 1]]},
-	{"n": "Cabine de comando", "short": "Cabine", "base": 28000.0, "rate": 0.08, "in": [["chapa", 3], ["avionica", 2]], "out": [["cabine", 1]]},
+	{"n": "Fábrica de aletas", "short": "Aletas", "base": 12000.0, "rate": 0.06, "in": [["chapa", 2], ["parafuso", 4]], "out": [["aleta", 1]]},
+	{"n": "Escudo térmico", "short": "Escudo", "base": 18000.0, "rate": 0.05, "in": [["chapa", 4], ["barra", 2]], "out": [["escudo", 1]]},
+	{"n": "Cabine de comando", "short": "Cabine", "base": 28000.0, "rate": 0.03, "in": [["chapa", 3], ["avionica", 2]], "out": [["cabine", 1]]},
 	{"n": "Montagem do foguete", "short": "Montagem", "base": 50000.0, "rate": 0.2, "in": [], "out": []},
 ]
 const NF := 13
 const ASM := 12
 const REQ := {"casco": 10, "tanque": 8, "motor": 6, "avionica": 4, "aleta": 8, "escudo": 6, "cabine": 3}
 const DAY_SECS := 20.0  # segundos de jogo por dia
+const COST_K := 60.0
+const UP_K := 3.0     # escala do custo das melhorias   # escala global de custos (ajuste fino de equilíbrio)
 const GROW := 1.15
 const BELT := 100.0
 # kind: click | cap | eff
 const UPS := [
 	{"n": "Ferramentas melhores", "d": "Clique x2", "cost": 60.0, "kind": "click", "v": 2.0},
+	{"n": "Armazém maior", "d": "Estoque máx. x2", "cost": 150.0, "kind": "cap", "v": 2.0},
 	{"n": "Ferramentas de aço", "d": "Clique x2", "cost": 250.0, "kind": "click", "v": 2.0},
 	{"n": "Martelo pneumático", "d": "Clique x2", "cost": 1000.0, "kind": "click", "v": 2.0},
+	{"n": "Armazém industrial", "d": "Estoque máx. x2", "cost": 1500.0, "kind": "cap", "v": 2.0},
+	{"n": "Eficiência I", "d": "Todas as fábricas +50%", "cost": 2500.0, "kind": "eff", "v": 1.5},
 	{"n": "Luvas hidráulicas", "d": "Clique x2", "cost": 4000.0, "kind": "click", "v": 2.0},
 	{"n": "Exoesqueleto", "d": "Clique x2", "cost": 15000.0, "kind": "click", "v": 2.0},
+	{"n": "Armazém automatizado", "d": "Estoque máx. x2", "cost": 15000.0, "kind": "cap", "v": 2.0},
+	{"n": "Eficiência II", "d": "Todas as fábricas +50%", "cost": 25000.0, "kind": "eff", "v": 1.5},
 	{"n": "Braço robótico", "d": "Clique x2", "cost": 60000.0, "kind": "click", "v": 2.0},
+	{"n": "Eficiência III", "d": "Todas as fábricas +50%", "cost": 120000.0, "kind": "eff", "v": 1.5},
 	{"n": "Ferramentas de titânio", "d": "Clique x2", "cost": 250000.0, "kind": "click", "v": 2.0},
 	{"n": "Ferramentas de plasma", "d": "Clique x2", "cost": 1000000.0, "kind": "click", "v": 2.0},
-	{"n": "Armazém maior", "d": "Estoque máx. x2", "cost": 150.0, "kind": "cap", "v": 2.0},
-	{"n": "Armazém industrial", "d": "Estoque máx. x2", "cost": 1500.0, "kind": "cap", "v": 2.0},
-	{"n": "Armazém automatizado", "d": "Estoque máx. x2", "cost": 15000.0, "kind": "cap", "v": 2.0},
-	{"n": "Eficiência I", "d": "Todas as fábricas +50%", "cost": 2500.0, "kind": "eff", "v": 1.5},
-	{"n": "Eficiência II", "d": "Todas as fábricas +50%", "cost": 25000.0, "kind": "eff", "v": 1.5},
-	{"n": "Eficiência III", "d": "Todas as fábricas +50%", "cost": 120000.0, "kind": "eff", "v": 1.5},
 ]
 const ERAS := ["Mina abandonada", "Mina e fundição", "Linha de produção", "Complexo industrial", "Rumo ao espaço"]
 const SAVE_PATH := "user://save2.json"
@@ -76,6 +78,7 @@ var acc: Array = []
 var prod_r: Array = []   # produção real por item (un/s, média móvel)
 var cons_r: Array = []   # consumo real por item
 var dem_r: Array = []    # consumo desejado por item
+var sc_r: Array = []     # fração do pedido que a esteira consegue atender (1 = folga)
 var fac_eff: Array = []  # eficiência de cada fábrica (0..1)
 var fac_lim: Array = []  # o que está limitando cada fábrica
 var muted := false
@@ -120,9 +123,9 @@ func reset_state() -> void:
 	for i in ITEMS.size():
 		st.append(0.0); belt.append(0.0); bp.append(100.0)
 	lv = []; run = []; acc = []; fac_eff = []; fac_lim = []
-	prod_r = []; cons_r = []; dem_r = []
+	prod_r = []; cons_r = []; dem_r = []; sc_r = []
 	for i in ITEMS.size():
-		prod_r.append(0.0); cons_r.append(0.0); dem_r.append(0.0)
+		prod_r.append(0.0); cons_r.append(0.0); dem_r.append(0.0); sc_r.append(1.0)
 	for f in NF:
 		lv.append(0); run.append(0.0); acc.append(0.0); fac_eff.append(1.0); fac_lim.append("")
 	ups = []
@@ -192,8 +195,12 @@ func rate_of(f: int) -> float:
 	return lv[f] * F[f].rate * eff_mult() * st_mult(f)
 
 
+func up_cost(i: int) -> float:
+	return UPS[i].cost * UP_K
+
+
 func fcost(f: int) -> float:
-	return ceilf(F[f].base * pow(GROW, lv[f]))
+	return ceilf(F[f].base * (1.0 if f == 0 else COST_K) * pow(GROW, lv[f]))
 
 
 func is_unlocked(f: int) -> bool:
@@ -215,9 +222,14 @@ func rocket_done() -> bool:
 	return true
 
 
+# a esteira comporta alguns segundos de fluxo (cresce com a produção, senão vira gargalo artificial)
+func belt_cap(i: int) -> float:
+	return maxf(BELT, 3.0 * maxf(dem_r[i], prod_r[i]))
+
+
 func emit(i: int, amt: float) -> void:
 	var to_belt: float = amt * bp[i] / 100.0 if has_consumer(i) else 0.0
-	to_belt = minf(to_belt, BELT - belt[i])
+	to_belt = minf(to_belt, belt_cap(i) - belt[i])
 	belt[i] += to_belt
 	var total: float = st[i] + amt - to_belt
 	var over: float = maxf(0.0, total - cap_max())   # estoque cheio: o excedente é vendido sozinho
@@ -254,6 +266,25 @@ func work(f: int, c: float) -> float:  # ciclos manuais (clique)
 	return c
 
 
+# a peça ainda é necessária para terminar o foguete? (a própria peça ou algo que a usa)
+func part_needed(id: String) -> bool:
+	if REQ.has(id) and inst[id] < REQ[id] - 1e-6: return true
+	for f in NF:
+		for a in F[f].in:
+			if a[0] == id:
+				for o in F[f].out:
+					if REQ.has(o[0]) and part_needed(o[0]): return true
+	return false
+
+
+# fábrica de peça do foguete que já cumpriu sua parte fica em espera (não gasta material à toa)
+func factory_idle(f: int) -> bool:
+	if f == ASM or lv[ASM] < 1 or lv[f] < 1 or F[f].out.is_empty(): return false
+	for o in F[f].out:
+		if not REQ.has(o[0]) or part_needed(o[0]): return false
+	return true
+
+
 func missing_parts() -> Array:  # peças do foguete que ainda faltam e não estão na esteira
 	var out := []
 	for k in REQ:
@@ -272,7 +303,7 @@ func step(dt: float) -> void:
 	# desejo de cada fábrica neste passo (ciclos)
 	var want: Array = []
 	for f in NF:
-		want.append(maxf(0.0, rate_of(f) * dt) if (lv[f] >= 1 and f != ASM) else 0.0)
+		want.append(maxf(0.0, rate_of(f) * dt) if (lv[f] >= 1 and f != ASM and not factory_idle(f)) else 0.0)
 		for a in F[f].in: dem[IX[a[0]]] += want[f] * a[1]
 	# a montagem pede as peças que faltam, repartidas conforme o que falta de cada uma
 	var asm_dem := {}
@@ -295,6 +326,8 @@ func step(dt: float) -> void:
 		var did := 0.0
 		var eff := 1.0
 		var lim := ""
+		if factory_idle(f):
+			run[f] = 0.0; fac_eff[f] = 1.0; fac_lim[f] = "peça completa · em espera"; continue
 		if f == ASM:
 			var wanted := 0.0
 			var names := []
@@ -337,6 +370,7 @@ func step(dt: float) -> void:
 		prod_r[i] += (prod_now[i] / dt - prod_r[i]) * a2
 		cons_r[i] += (cons_now[i] / dt - cons_r[i]) * a2
 		dem_r[i] += (dem[i] / dt - dem_r[i]) * a2
+		sc_r[i] += ((sc[i] if dem[i] > 0.0 else 1.0) - sc_r[i]) * a2
 	if launch < 0.0 and rocket_done():
 		launch = 0.0
 		sfx("stage")
@@ -349,14 +383,12 @@ func step(dt: float) -> void:
 
 
 # item em falta (faltando para quem consome): o mais "a montante" da cadeia
-func item_short(i: int) -> bool:
-	var id: String = ITEMS[i].id
-	if lv[ASM] >= 1 and REQ.has(id) and inst[id] < REQ[id] - 1e-6 and belt[i] < 0.5 and dem_r[i] > 0.0: return true
-	return dem_r[i] > 0.05 and cons_r[i] < dem_r[i] * 0.95
+func item_short(i: int) -> bool:  # consumo pedido > produção E a esteira não tem estoque para cobrir
+	return dem_r[i] > 0.05 and prod_r[i] < dem_r[i] * 0.97 and sc_r[i] < 0.98
 
 
 func item_surplus(i: int) -> bool:  # esteira cheia: quem produz está gerando mais do que se consome
-	return has_consumer(i) and belt[i] >= BELT * 0.95 and not item_short(i)
+	return has_consumer(i) and belt[i] >= belt_cap(i) * 0.95 and not item_short(i)
 
 
 func bottleneck() -> int:
@@ -386,8 +418,8 @@ func buy_level(f: int) -> void:
 
 func buy_up(i: int) -> void:
 	if i in ups: return
-	if money >= UPS[i].cost:
-		money -= UPS[i].cost; ups.append(i)
+	if money >= up_cost(i):
+		money -= up_cost(i); ups.append(i)
 		sfx("buy"); save_game()
 
 
@@ -425,14 +457,14 @@ func fmt(n: float) -> String:
 func save_game() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"money": money, "st": st, "belt": belt, "bp": bp, "lv": lv, "ups": ups, "inst": inst,
+		f.store_string(JSON.stringify({"ver": 3, "money": money, "st": st, "belt": belt, "bp": bp, "lv": lv, "ups": ups, "inst": inst,
 			"launch": launch, "won": won, "play": play, "t": Time.get_unix_time_from_system()}))
 
 
 func load_game() -> void:
 	if not FileAccess.file_exists(SAVE_PATH): return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if typeof(d) != TYPE_DICTIONARY: return
+	if typeof(d) != TYPE_DICTIONARY or int(d.get("ver", 0)) != 3: return
 	money = float(d.get("money", 0.0))
 	for key in ["st", "belt", "bp"]:
 		var src: Array = d.get(key, [])
@@ -463,6 +495,7 @@ func new_game() -> void:
 
 
 func show_end() -> void:
+	if end_label == null: return  # ainda sem interface (progresso offline durante o carregamento)
 	end_label.text = "Da mina de ferro até o espaço: você construiu uma indústria inteira.\nForam %d dias de trabalho (%d min %d s)." % [day(), int(play) / 60, int(play) % 60]
 	end_panel.visible = true
 
@@ -620,8 +653,9 @@ func build_ui() -> void:
 		var flow := _label("", 12, Color("8b92a5"))
 		item_box.add_child(row); item_box.add_child(flow)
 		sv.add_child(item_box)
-		sv.add_child(HSeparator.new())
-		stock_rows.append({"row": item_box, "info": info, "btn": btn, "slider": sl, "pct": pct, "flow": flow})
+		var sep := HSeparator.new()
+		sv.add_child(sep)
+		stock_rows.append({"sep": sep, "row": item_box, "info": info, "btn": btn, "slider": sl, "pct": pct, "flow": flow})
 
 	# foguete
 	var rv := _panel(left, "Foguete")
@@ -682,10 +716,11 @@ func refresh() -> void:
 		var vis: bool = (pf >= 0 and lv[pf] >= 1) or st[i] >= 1.0
 		var r = stock_rows[i]
 		r.row.visible = vis
+		r.sep.visible = vis
 		if not vis: continue
 		var hc := has_consumer(i)
 		var full: bool = st[i] >= cap_max() - 0.5
-		r.info.text = ("esteira %d/%d · estoque %d/%s" % [int(belt[i]), int(BELT), int(st[i]), fmt(cap_max())] if hc else "estoque %d/%s" % [int(st[i]), fmt(cap_max())]) + (" · AUTO-VENDA" if full else "")
+		r.info.text = ("esteira %d/%d · estoque %d/%s" % [int(belt[i]), int(belt_cap(i)), int(st[i]), fmt(cap_max())] if hc else "estoque %d/%s" % [int(st[i]), fmt(cap_max())]) + (" · AUTO-VENDA" if full else "")
 		r.btn.text = "Vender $" + fmt(st[i] * ITEMS[i].p)
 		r.btn.disabled = st[i] < 1.0
 		r.slider.visible = hc
@@ -706,20 +741,17 @@ func refresh() -> void:
 		var lab := "Nv %d" % lv[f] if lv[f] > 0 else ("desbloquear" if f > 0 else "comprar")
 		var status := ""
 		if lv[f] > 0:
-			status = "\n" + ("● %d%% · falta: %s" % [int(fac_eff[f] * 100), fac_lim[f]] if fac_lim[f] != "" else "● %d%% · trabalhando" % int(fac_eff[f] * 100))
+			if factory_idle(f): status = "\n● em espera: peças desta fábrica já completas"
+			else: status = "\n" + ("● %d%% · falta: %s" % [int(fac_eff[f] * 100), fac_lim[f]] if fac_lim[f] != "" else "● %d%% · trabalhando" % int(fac_eff[f] * 100))
 		b.text = "%s  (%s)  $%s\n%s%s" % [F[f].n, lab, fmt(fcost(f)), rate_text(f), status]
 		b.add_theme_color_override("font_color", Color("ffb0b0") if (lv[f] > 0 and fac_eff[f] < 0.7) else Color("e8eaf0"))
 		b.disabled = money < fcost(f)
 	for i in UPS.size():
 		var u = UPS[i]
 		var own: bool = i in ups
-		var prev := -1
-		for j in UPS.size():
-			if UPS[j].kind == u.kind and not (j in ups):
-				prev = j; break
-		up_buttons[i].visible = own or (money >= u.cost * 0.3 and prev == i)
-		up_buttons[i].text = "%s — %s   %s" % [u.n, u.d, "comprado" if own else "$" + fmt(u.cost)]
-		up_buttons[i].disabled = own or money < u.cost
+		up_buttons[i].visible = not own
+		up_buttons[i].text = "%s — %s   $%s" % [u.n, u.d, fmt(up_cost(i))]
+		up_buttons[i].disabled = money < up_cost(i)
 	for k in REQ:
 		rocket_bars[k].label.text = "%s  %d / %d" % [ITEMS[IX[k]].n, int(inst[k] + 1e-6), REQ[k]]
 		rocket_bars[k].bar.value = inst[k]
