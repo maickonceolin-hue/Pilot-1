@@ -284,8 +284,8 @@ func _draw() -> void:
 		_txt(p.v, p.p + Vector2(0, -p.t * 50.0), 18, col)
 	# avisos (em coordenadas da tela, sem a câmera)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	var cx := size.x / 2.0
-	var ty := 22.0
+	var cx := size.x * 0.24
+	var ty := 42.0
 	var et: String = game.event_text()
 	if et != "":
 		var w := font.get_string_size(et, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24
@@ -1257,7 +1257,7 @@ func _assembly() -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(AX - wdt, py), Vector2(AX + wdt, py), Vector2(AX, py + fl_len * flick)]), Color("ff7a1a"))
 		draw_colored_polygon(PackedVector2Array([Vector2(AX - wdt * 0.6, py), Vector2(AX + wdt * 0.6, py), Vector2(AX, py + fl_len * flick * 0.75)]), Color("ffb547"))
 		draw_colored_polygon(PackedVector2Array([Vector2(AX - wdt * 0.3, py), Vector2(AX + wdt * 0.3, py), Vector2(AX, py + fl_len * flick * 0.45)]), Color("fff3b0"))
-		_glow(Vector2(AX, py + 10.0), 40.0 + 30.0 * pw2, Color("ffb347"), 0.3)
+		_glow(Vector2(AX, py + 10.0), 40.0 + 30.0 * pw2, Color("ffb347"), 0.14)
 		for i in 3:  # fumaça do escapamento (fica no ar conforme o foguete sobe)
 			smoke.append({"p": Vector2(AX + randf_range(-10, 10), py + 20.0 - dy), "r": 7.0 + 5.0 * pw2, "l": 1.0, "v": Vector2(randf_range(-1.2, 1.2), randf_range(0.6, 2.0)), "g": 9.0, "d": 0.55, "c": 0.78})
 		parts.append({"p": Vector2(AX + randf_range(-10, 10), py + 30.0 - dy), "v": Vector2(randf_range(-3, 3), randf_range(2, 6)), "l": 0.8, "c": Color("ffb347")})

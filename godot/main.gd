@@ -368,7 +368,7 @@ func st_mult(f: int) -> float:  # cada evolução do prédio dobra a produção
 	return pow(2.0, maxi(0, stage_of(lv[f])))
 
 
-func mod_mult(f: int) -> float:  # cada modernização (estrela) dá +50%
+func mod_mult(f: int) -> float:  # cada modernização (estrela) dá +30%
 	return 1.0 + 0.3 * mod[f]
 
 
@@ -855,7 +855,7 @@ func buy_mod(f: int) -> void:
 	if mod_ok(f) and money >= mod_cost(f):
 		money -= mod_cost(f); mod[f] += 1
 		sfx("stage"); save_game()
-		toast("%s modernizada (+50%%)!" % F[f].n)
+		toast("%s modernizada (+30%%)!" % F[f].n)
 
 
 func toggle_off(f: int) -> void:
@@ -1230,9 +1230,11 @@ func build_ui() -> void:
 
 	end_panel = PanelContainer.new()
 	end_panel.visible = false
-	end_panel.set_anchors_preset(Control.PRESET_CENTER)
+	end_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	end_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	end_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var esb := StyleBoxFlat.new()
-	esb.bg_color = Color(0.05, 0.07, 0.12, 0.93); esb.border_color = Color("5ad19a")
+	esb.bg_color = Color(0.05, 0.07, 0.12, 0.98); esb.border_color = Color("5ad19a")
 	esb.set_border_width_all(2); esb.set_corner_radius_all(10); esb.set_content_margin_all(18)
 	end_panel.add_theme_stylebox_override("panel", esb)
 	var ev_box := VBoxContainer.new()
@@ -1249,7 +1251,7 @@ func build_ui() -> void:
 	zero.text = "Recomeçar do zero"
 	zero.pressed.connect(new_game)
 	ev_box.add_child(zero)
-	stage.add_child(end_panel)
+	add_child(end_panel)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1353,7 +1355,7 @@ func build_ui() -> void:
 	page_f.name = "Fábricas"
 	page_f.add_theme_constant_override("separation", 6)
 	tabs.add_child(page_f)
-	page_f.add_child(_label("CLIQUE PARA MELHORAR  ·  ★ MODERNIZA (+50%)  ·  II PAUSA", 12, Color("8b92a5")))
+	page_f.add_child(_label("CLIQUE PARA MELHORAR  ·  ★ MODERNIZA (+30%)  ·  II PAUSA", 12, Color("8b92a5")))
 	fac_rows.resize(NF)
 	for f in ORDER:
 		var h := HBoxContainer.new()
@@ -1369,7 +1371,7 @@ func build_ui() -> void:
 		var mb := Button.new()
 		mb.custom_minimum_size.x = 92
 		mb.pressed.connect(buy_mod.bind(f))
-		mb.tooltip_text = "Modernização (níveis 5, 10 e 15): +50% de produção desta fábrica"
+		mb.tooltip_text = "Modernização (níveis 5, 10 e 15): +30% de produção desta fábrica"
 		h.add_child(mb)
 		var ob := Button.new()
 		ob.text = "II"
@@ -1422,7 +1424,7 @@ func build_ui() -> void:
 	page_c.add_theme_constant_override("separation", 8)
 	tabs.add_child(page_c)
 	var rbv := _panel(page_c, "Robôs de manutenção")
-	var rl := _label("Cada robô clica sozinho na fábrica do gargalo (0,7 cliques/s), conserta máquinas quebradas e reduz o tempo de greve.", 13, Color("8b92a5"))
+	var rl := _label("Cada robô clica sozinho na fábrica do gargalo (0,4 cliques/s cada), conserta máquinas quebradas e reduz o tempo de greve.", 13, Color("8b92a5"))
 	rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rbv.add_child(rl)
 	robot_btn = Button.new()
