@@ -1,8 +1,8 @@
 extends Control
 ## Cena: mina (esquerda), torre com um andar por fábrica (centro) e montagem do foguete (direita).
-## Desenhada em coordenadas lógicas 960x520, escalada de forma uniforme e centralizada.
+## Desenhada em coordenadas lógicas 1300x540, escalada de forma uniforme e centralizada.
 
-const W := 960.0
+const W := 1300.0
 const H := 540.0
 const GY := 470.0
 # posições horizontais: a mina fica no canto esquerdo, a torre no meio e a montagem no canto direito
@@ -33,14 +33,20 @@ var sc := 1.0
 var origin := Vector2.ZERO
 var font: Font
 var fundo_tex: Texture2D
-var broca_tex: Array = []
+var broca_tex: Array = []     # brocas viradas para a direita
+var broca_tex_l: Array = []   # as mesmas viradas para a esquerda
 
 
 func _ready() -> void:
 	clip_contents = true
 	font = ThemeDB.fallback_font
 	fundo_tex = load("res://art/fundo.png")
-	for i in 4: broca_tex.append(load("res://art/broca%d.png" % (i + 1)))
+	for i in 4:
+		var tx: Texture2D = load("res://art/broca%d.png" % (i + 1))
+		broca_tex.append(tx)
+		var im := tx.get_image()
+		im.flip_x()
+		broca_tex_l.append(ImageTexture.create_from_image(im))
 	reset_fx()
 	for i in 110:
 		stars.append(Vector3(_h(i) * W, _h(i + 99) * (GY - 120), _h(i + 7) * 1.6 + 0.4))
@@ -60,8 +66,8 @@ func _layout() -> void:
 	vx0 = -origin.x / sc
 	vx1 = (size.x - origin.x) / sc
 	ox = vx0
-	TX = maxf(600.0, (vx0 + vx1) / 2.0 + 30.0)
-	AX = maxf(TX + 270.0, vx1 - 100.0)
+	TX = maxf(ox + 960.0, (vx0 + vx1) / 2.0 + 30.0)
+	AX = maxf(TX + 270.0, vx1 - 135.0)
 
 
 func _h(n: float) -> float:
@@ -185,17 +191,16 @@ func _draw() -> void:
 	var any_run := false
 	for f in range(1, game.ASM):
 		if game.run[f] > 0.0: any_run = true
-	if any_run:
-		var rt: float = GY - (game.ASM - 1) * FH
-		R(TX - 160, rt - 6, 320, 6, Color("2b3340")); R(TX - 160, rt - 7, 320, 1, Color(0.35, 0.85, 1.0, 0.6))
-		for k in 2:  # antenas com luz de aviso
-			var ax: float = TX - 120 + k * 40
-			_line(Vector2(ax, rt - 6), Vector2(ax, rt - 38), Color("8a97ab"), 2.0)
-			if sin(t * 3 + k * 2) > 0: R(ax - 2, rt - 42, 4, 4, Color("ff4a4a"))
-		var dc := Vector2(TX + 100, rt - 12)  # radar girando
-		_line(dc + Vector2(0, 6), dc, Color("8a97ab"), 3.0)
-		_line(dc + Vector2(-12, 0).rotated(t * 1.5), dc + Vector2(12, 0).rotated(t * 1.5), Color("c8d4e4"), 3.0)
-		_puff(Vector2(TX - 60, rt - 8), 0.04)
+	var rt: float = GY - (game.ASM - 1) * FH
+	R(TX - 160, rt - 6, 320, 6, Color("2b3340")); R(TX - 160, rt - 7, 320, 1, Color(0.35, 0.85, 1.0, 0.6))
+	for k in 2:  # antenas com luz de aviso
+		var ax: float = TX - 120 + k * 40
+		_line(Vector2(ax, rt - 6), Vector2(ax, rt - 38), Color("8a97ab"), 2.0)
+		if sin(t * 3 + k * 2) > 0: R(ax - 2, rt - 42, 4, 4, Color("ff4a4a"))
+	var dc := Vector2(TX + 100, rt - 12)  # radar girando
+	_line(dc + Vector2(0, 6), dc, Color("8a97ab"), 3.0)
+	_line(dc + Vector2(-12, 0).rotated(t * 1.5), dc + Vector2(12, 0).rotated(t * 1.5), Color("c8d4e4"), 3.0)
+	if any_run: _puff(Vector2(TX - 60, rt - 8), 0.04)
 	_assembly()
 	for s in smoke:
 		draw_circle(s.p, s.r, Color(0.8, 0.8, 0.8, maxf(0.0, s.l) * 0.5))
@@ -305,37 +310,105 @@ func _night_overlay() -> void:
 		_glow(lp, 14.0, Color("ffb347"), (0.10 + 0.22 * dark) * (1.0 + 0.3 * sin(t * 7.0 + lp.x)))
 
 
-# ---------- mina: entrada no morro (imagem de fundo) + broca que entra no túnel e volta ----------
+# ---------- mina: entrada no morro (imagem de fundo), broca que vai e volta, recepção/estoque ----------
 const BROCA_S := 0.38
+const PORTAL_X := 285.0     # a partir daqui a broca "entra" na mina (some atrás da parede)
+const RECEP_X := 650.0      # porta da recepção (estoque)
+const DRILL_V := 95.0       # velocidade da broca (px/s)
+
+
+func _p(ix: float, iy: float) -> Vector2:  # coordenadas da imagem de fundo -> tela
+	return Vector2(ox + ix, BG_Y0 + iy)
 
 
 func _mine() -> void:
 	var l: int = game.lv[0]
+	# placa de madeira com o nível, no lintel da entrada
+	var pc := _p(178, 338)
+	R(pc.x - 27, pc.y - 9, 54, 18, Color("6b4a2b")); R(pc.x - 27, pc.y - 9, 54, 3, Color("8a6238"))
+	draw_rect(Rect2(pc.x - 27, pc.y - 9, 54, 18), Color("3d2a16"), false, 1.0)
+	R(pc.x - 24, pc.y - 6, 2, 2, Color("c8b48a")); R(pc.x + 22, pc.y - 6, 2, 2, Color("c8b48a"))
+	_txt("Nv %d" % l, Vector2(pc.x, pc.y + 4), 11, Color("f2e3bf"))
 	if l < 1:
-		_plate("Clique na mina para minerar", Vector2(ox + 200, BG_Y0 + 105))
-		return
-	_plate("Mina · Nv %d" % l, Vector2(ox + 200, BG_Y0 + 105))
+		_plate("Clique na mina para minerar", _p(178, 300))
+	else:
+		_drill(l)
+	_reception()
+
+
+func _drill(l: int) -> void:
 	var st: int = game.stage_of(l)
-	var tex: Texture2D = broca_tex[clampi(st, 0, 3)]
-	var w := tex.get_width() * BROCA_S
-	var h := tex.get_height() * BROCA_S
+	var w: float = broca_tex[st].get_width() * BROCA_S
+	var h: float = broca_tex[st].get_height() * BROCA_S
 	var rail_y := BG_Y0 + 478.0
-	var xl := ox + 232.0                                    # parada, perto da entrada
-	var xr: float = ox + [520.0, 620.0, 740.0, 870.0][clampi(st, 0, 3)] - w   # quanto mais evoluída, mais fundo vai
-	var ph: float = fmod(anim[0], 10.0)
-	var x := xl
-	var drilling := false
-	if ph < 4.0: x = lerpf(xl, xr, smoothstep(0.0, 1.0, ph / 4.0))        # entra no túnel
-	elif ph < 6.0:
-		x = xr; drilling = true                                              # perfura no fundo
-	else: x = lerpf(xr, xl, smoothstep(0.0, 1.0, (ph - 6.0) / 4.0))        # volta
-	var jit := randf_range(-0.8, 0.8) if drilling else 0.0
-	draw_texture_rect(tex, Rect2(x + jit, rail_y - h + jit, w, h), false, Color.WHITE)
-	if drilling:
-		var tip := Vector2(x + w, rail_y - h * 0.5)
-		_glow(tip, 7.0, Color("ffb347"), 0.5)
-		if randf() < 0.6:
-			parts.append({"p": tip, "v": Vector2(randf_range(0.5, 3.0), randf_range(-3, 1)), "l": 0.5, "c": Color("ffb347") if randf() < 0.5 else Color("8a6a44")})
+	var cl := ox + PORTAL_X            # esquerda: parede da mina
+	var cr := ox + RECEP_X             # direita: porta da recepção
+	var dist := (cr - (cl - w))        # percurso entre "escondida na recepção" e "escondida na mina"
+	var tt := dist / DRILL_V
+	var t_in := 3.0                    # tempo dentro da mina (minerando)
+	var t_out := 2.0                   # tempo dentro da recepção (descarregando)
+	var ph: float = fmod(anim[0], 2.0 * tt + t_in + t_out)
+	var x := cr
+	var left := true                   # virada para a esquerda (indo para a mina) ou direita (voltando)
+	if ph < tt:                        # sai da recepção de frente e vai para a mina
+		x = lerpf(cr, cl - w, ph / tt)
+	elif ph < tt + t_in:               # dentro da mina
+		x = cl - w
+		if randf() < 0.25: parts.append({"p": Vector2(cl + 4, rail_y - 14), "v": Vector2(randf_range(0.5, 2.5), randf_range(-2, 0)), "l": 0.5, "c": Color("8a6a44")})
+	elif ph < 2.0 * tt + t_in:         # sai da mina de frente e volta para a recepção
+		left = false
+		x = lerpf(cl - w, cr, (ph - tt - t_in) / tt)
+	else:                              # dentro da recepção
+		x = cr
+		left = false
+	var tex: Texture2D = broca_tex_l[st] if left else broca_tex[st]
+	var vl := maxf(x, cl)
+	var vr := minf(x + w, cr)
+	if vr - vl > 0.5:
+		var src := Rect2((vl - x) / BROCA_S, 0, (vr - vl) / BROCA_S, tex.get_height())
+		draw_texture_rect_region(tex, Rect2(vl, rail_y - h, vr - vl, h), src)
+
+
+# recepção: prédio onde a broca descarrega; o silo mostra o estoque de minério
+func _reception() -> void:
+	var st: float = game.st[0]
+	var cap: float = game.cap_max()
+	var fill := clampf(st / cap, 0.0, 1.0)
+	var dark := 1.0 - _light()
+	# salão de pedra ao nível do túnel, com a porta em arco por onde a broca entra
+	var hall := Rect2(_p(644, 424), Vector2(104, 56))
+	draw_rect(hall, Color("4a505c"))
+	for r in 4:
+		for c in 6:
+			var bx := hall.position.x + c * 18 + (9 if r % 2 else 0)
+			draw_rect(Rect2(bx, hall.position.y + r * 14, 17, 13), Color("555c69") if (r + c) % 2 else Color("4a505c"), false, 1.0)
+	R(hall.position.x, hall.position.y - 3, 104, 4, Color("6b4a2b"))
+	var door := _p(650, 446)
+	R(door.x - 4, door.y, 38, 34, Color("0d1117")); draw_circle(door + Vector2(15, 0), 19, Color("0d1117"))
+	draw_arc(door + Vector2(15, 0), 20, PI, TAU, 18, Color("3d2a16"), 3.0)
+	# prédio de madeira acima do chão: telhado, placa e silo com o nível do minério
+	var bp := _p(656, 384)
+	R(bp.x, bp.y, 80, 40, Color("6a5a48"))
+	for k in range(0, 80, 10): R(bp.x + k, bp.y, 1, 40, Color(0, 0, 0, 0.18))
+	draw_colored_polygon(PackedVector2Array([_p(650, 384), _p(696, 360), _p(742, 384)]), Color("3a3f4a"))
+	draw_polyline(PackedVector2Array([_p(650, 384), _p(696, 360), _p(742, 384)]), Color("6b4a2b"), 3.0)
+	R(bp.x + 8, bp.y + 7, 64, 12, Color("2d2418"))
+	_txt("FERRO", Vector2(bp.x + 40, bp.y + 17), 9, Color("ffd86b"))
+	var win := Rect2(bp.x + 8, bp.y + 22, 64, 17)
+	draw_rect(win, Color("0b1016"))
+	# minério visível no silo: sobe conforme o estoque enche
+	var fh := win.size.y * fill
+	if fh > 0.5:
+		draw_rect(Rect2(win.position.x, win.end.y - fh, win.size.x, fh), Color("6a5a4a"))
+		for k in int(fill * 40.0):
+			var cx := win.position.x + _h(k * 1.7) * (win.size.x - 4)
+			var cy := win.end.y - 2 - _h(k * 3.1 + 5) * maxf(1.0, fh - 3)
+			R(cx, cy, 3, 2, Color("b8c0cc") if k % 3 else Color("c9793a"))
+	draw_rect(win, Color("8a97ab"), false, 1.0)
+	_txt("%d / %s" % [int(st), game.fmt(cap)], Vector2(bp.x + 40, bp.y + 34), 9, Color.WHITE)
+	# calha de saída para a esteira
+	draw_colored_polygon(PackedVector2Array([_p(736, 408), _p(764, 408), _p(764, 419), _p(742, 419)]), Color("555a64"))
+	_glow(_p(696, 372), 14.0, Color("ffb347"), 0.10 + 0.22 * dark)
 
 
 func _plate(text: String, p: Vector2) -> void:
@@ -441,11 +514,8 @@ func _floor(f: int) -> void:
 	var y: float = g.y
 	var x0: float = g.x0
 	var acc := Color(ACC[f])
-	if l < 1:
-		_dashed(x0, y, w, FH, Color(0.35, 0.85, 1.0, 0.25))
-		_txt("Andar %d · %s · bloqueado" % [f, game.F[f].short], Vector2(TX, y + FH / 2 + 4), 12, Color(0.6, 0.9, 1.0, 0.4))
-		return
-	var on: bool = game.run[f] > 0.0
+	var built: bool = l >= 1   # andar ainda não comprado: sala vazia e apagada
+	var on: bool = built and game.run[f] > 0.0
 	var gold := st >= 3
 	# moldura de aço com rebites
 	R(x0, y, w, FH, Color("222a36"))
@@ -464,7 +534,8 @@ func _floor(f: int) -> void:
 	# viga superior com fita de neon (pulsa quando produz)
 	R(x0, y, w, 6, Color("3a4556"))
 	var pulse: float = 0.55 + 0.3 * sin(t * 3.0 + f) if on else 0.22
-	R(x0 + 12, y + 3, w - 24, 2, Color("ffd86b") if gold else Color(acc.r, acc.g, acc.b, pulse))
+	if built: R(x0 + 12, y + 3, w - 24, 2, Color("ffd86b") if gold else Color(acc.r, acc.g, acc.b, pulse))
+	else: R(x0 + 12, y + 3, w - 24, 2, Color(0.35, 0.4, 0.48, 0.5))
 	# piso em grade
 	R(ix, y + FH - 5, iw, 4, Color("3a4556"))
 	for k in range(0, int(iw), 6): R(ix + k, y + FH - 4, 3, 1, Color("1a212c"))
@@ -472,74 +543,168 @@ func _floor(f: int) -> void:
 	for k in 3:
 		var lx := ix + iw * (k + 0.5) / 3.0
 		R(lx, iy + 3, 1, 4, Color("556070")); R(lx - 3, iy + 7, 7, 2, Color("c8d4e4"))
-		_glow(Vector2(lx, iy + 10), 9, acc, 0.14 if on else 0.05)
+		if built: _glow(Vector2(lx, iy + 10), 9, acc, 0.14 if on else 0.05)
 	# elevador de vidro à direita (cabine sobe e desce)
 	var ex := x0 + w - 30
 	R(ex, iy, 14, ih, Color(0.3, 0.6, 0.8, 0.12))
 	draw_rect(Rect2(ex, iy, 14, ih), Color(0.5, 0.8, 1.0, 0.35), false, 1.0)
-	var cab: float = iy + (ih - 10) * (0.5 + 0.5 * sin(t * 1.2 + f * 1.7))
+	var cab: float = iy + (ih - 10) * (0.5 + 0.5 * sin(t * 1.2 + f * 1.7)) if built else iy + ih - 10
 	R(ex + 2, cab, 10, 8, Color(acc.r, acc.g, acc.b, 0.85)); R(ex + 2, cab, 10, 2, Color(1, 1, 1, 0.4))
 	# máquinas (mais unidades conforme a evolução)
 	var ax0 := x0 + 126
 	var ax1 := x0 + w - 42
 	var n := 1 + st
-	for j in n:
-		_unit(f, ax0 + (ax1 - ax0) * (j + 0.5) / n, y + FH - 5, anim[f], j, on)
-	if st >= 2:
+	if built:
+		for j in n:
+			_unit(f, ax0 + (ax1 - ax0) * (j + 0.5) / n, y + FH - 5, anim[f], j, on)
+	if built and st >= 2:
 		draw_rect(Rect2(x0 + 10, y + 6, w - 20, FH - 10), Color("ffd86b") if gold else Color(0.75, 0.8, 0.9, 0.5), false, 1.5)
-	if not on: R(ix, iy, iw, ih, Color(0, 0, 0, 0.5))
+	if not on: R(ix, iy, iw, ih, Color(0, 0, 0, 0.5 if built else 0.68))
 	# placa do andar (nome, nível e eficiência)
 	var eff: float = clampf(game.fac_eff[f], 0.0, 1.0)
 	R(x0 + 14, y + 9, 106, 22, Color(0.02, 0.05, 0.09, 0.85))
-	draw_rect(Rect2(x0 + 14, y + 9, 106, 22), Color(acc.r, acc.g, acc.b, 0.5), false, 1.0)
-	_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + 67, y + 19), 10 if game.F[f].short.length() > 8 else 11, Color.WHITE if on else Color("ff8a8a"))
-	R(x0 + 18, y + 24, 98, 4, Color(1, 1, 1, 0.15))
-	R(x0 + 18, y + 24, 98 * eff, 4, Color("5ad19a") if eff > 0.9 else (Color("ffd86b") if eff > 0.5 else Color("ff6b6b")))
+	draw_rect(Rect2(x0 + 14, y + 9, 106, 22), Color(acc.r, acc.g, acc.b, 0.5 if built else 0.2), false, 1.0)
+	var fs: int = 10 if game.F[f].short.length() > 8 else 11
+	if built:
+		_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + 67, y + 19), fs, Color.WHITE if on else Color("ff8a8a"))
+		R(x0 + 18, y + 24, 98, 4, Color(1, 1, 1, 0.15))
+		R(x0 + 18, y + 24, 98 * eff, 4, Color("5ad19a") if eff > 0.9 else (Color("ffd86b") if eff > 0.5 else Color("ff6b6b")))
+	else:
+		_txt("%s" % game.F[f].short, Vector2(x0 + 67, y + 18), fs, Color(0.6, 0.65, 0.72))
+		_txt("inativo", Vector2(x0 + 67, y + 28), 9, Color(0.45, 0.5, 0.58))
 	if flash[f] > 0.0:
 		R(x0 - 6, y - 2, w + 12, FH + 4, Color(1, 1, 1, flash[f] * 0.6))
 		flash[f] = maxf(0.0, flash[f] - 0.03)
 
 
+func _belt_dots(a: Vector2, b: Vector2, on: bool, col: Color, spacing := 34.0) -> void:  # pontinhos andando de a para b
+	var d := b - a
+	var len := d.length()
+	if len < 2.0: return
+	var n := maxi(1, int(len / spacing))
+	var dir := d / len
+	for m in n:
+		var u := fmod((t * 35.0 if on else 0.0) + m * len / n, len)
+		var p := a + dir * u
+		R(p.x - 2, p.y - 2, 5, 5, col)
+
+
 func _belts() -> void:
-	var top := 0
-	for f in range(1, game.ASM):
+	var w0 := 300.0
+	var belt_c := Color("333a45")
+	var gy := GY - 10
+	# 1) estoque da mina (recepção) -> fundição, na altura do chão
+	var bx0: float = ox + 764.0
+	var tl: float = TX - w0 / 2
+	if tl > bx0:
+		R(bx0, gy, tl - bx0, 6, belt_c); R(bx0, gy - 1, tl - bx0, 1, Color(1, 1, 1, 0.12))
+		_belt_dots(Vector2(bx0, gy - 3), Vector2(tl, gy - 3), game.lv[1] >= 1 and game.run[1] > 0.0, Color("9a8f80"))
+	# 2) barras: esteira vertical à direita, saindo da fundição e entrando na chapa (e nos andares seguintes)
+	var rx := TX + w0 / 2 + 8
+	var top := 1
+	for f in range(2, game.ASM):
 		if game.lv[f] >= 1: top = f
-	if top >= 2:
-		var rx := TX - 158
-		var y1: float = _fl(top).y + FH / 2
-		R(rx, y1, 4, GY - y1, Color("333333"))
-		for m in 8:
-			R(rx - 1, GY - fmod(t * 30.0 + m * (GY - y1) / 8.0, GY - y1), 6, 4, Color("8a8f9a"))
+	var y1: float = _fl(1).y + FH / 2
+	var y2: float = _fl(2).y + FH / 2
+	var y_top: float = _fl(maxi(top, 2)).y + FH / 2
+	R(rx, y_top, 5, y1 - y_top, belt_c)
+	R(rx - 12, y1 - 2, 12, 5, belt_c)  # sai da fundição
+	var bus_on: bool = game.lv[1] >= 1 and game.run[1] > 0.0
+	_belt_dots(Vector2(rx + 2, y1), Vector2(rx + 2, y_top), bus_on, Color("c8ccd6"), 22.0)
+	for f in range(2, game.ASM):  # ramais de entrada em cada andar comprado (começando pela chapa)
+		var g := _fl(f)
+		var ym: float = g.y + FH / 2
+		var done: bool = game.lv[f] >= 1 or f == 2
+		if done: R(g.x0 + g.w - 2, ym - 2, rx - (g.x0 + g.w) + 2, 5, belt_c)
+	# 3) peças para a montagem do foguete
 	if game.lv[game.ASM] >= 1:
-		var ax := AX - 60
-		var rx := TX + 156
-		var y0: float = _fl(maxi(5, top)).y + FH / 2
-		var v := GY - 10 - y0
-		R(rx, y0, 4, v, Color("333333")); R(rx, GY - 10, ax - rx, 6, Color("333333"))
-		var length := v + (ax - rx)
-		var nd := int(length / 38.0)
-		for m in nd:
-			var d := fmod((t * 35.0 if game.run[game.ASM] > 0.0 else 0.0) + m * length / nd, length)
-			if d < v: R(rx - 1, y0 + d, 5, 5, Color("c8ccd6"))
-			else: R(rx + d - v, GY - 16, 5, 5, Color("c8ccd6"))
+		var fx := rx + 18
+		var any_part := false
+		for f in range(5, game.ASM):
+			if game.lv[f] >= 1: any_part = true
+		if any_part:
+			var ys: float = _fl(ASM_TOP_FLOOR()).y + FH / 2
+			R(fx, ys, 5, gy - ys, belt_c)
+			for f in range(5, game.ASM):
+				var g2 := _fl(f)
+				if game.lv[f] >= 1: R(g2.x0 + g2.w - 2, g2.y + FH / 2 - 2, fx - (g2.x0 + g2.w) + 2, 5, belt_c)
+			var ax := AX - 70.0
+			R(fx, gy, ax - fx, 6, belt_c)
+			var on: bool = game.run[game.ASM] > 0.0
+			_belt_dots(Vector2(fx + 2, ys), Vector2(fx + 2, gy + 3), on, Color("c8ccd6"), 26.0)
+			_belt_dots(Vector2(fx, gy - 3), Vector2(ax, gy - 3), on, Color("c8ccd6"), 30.0)
+
+
+func ASM_TOP_FLOOR() -> int:  # andar de peças mais alto já comprado
+	var top := 5
+	for f in range(5, game.ASM):
+		if game.lv[f] >= 1: top = f
+	return top
+
+
+func _pad_base() -> void:  # base da plataforma: sempre pronta
+	var dark := 1.0 - _light()
+	# fundação de concreto com faixas de aviso
+	R(AX - 78, GY - 6, 156, 6, Color("4a505c"))
+	R(AX - 72, GY - 14, 144, 9, Color("6b7382")); R(AX - 72, GY - 14, 144, 2, Color("8a94a6"))
+	for k in 14:
+		R(AX - 70 + k * 10, GY - 10, 5, 4, Color("ffb547") if k % 2 == 0 else Color("20242c"))
+	R(AX - 16, GY - 15, 32, 4, Color("12151b"))  # calha de exaustão
+	# tanques de combustível esféricos de cada lado, com tubulação
+	for side in [-1, 1]:
+		var cx: float = AX + side * 98.0
+		draw_circle(Vector2(cx, GY - 30), 15, Color("b8c0cc")); draw_circle(Vector2(cx - 4, GY - 34), 6, Color("e8ecf5"))
+		draw_arc(Vector2(cx, GY - 30), 15, 0, TAU, 20, Color("6a7384"), 2.0)
+		_line(Vector2(cx - 8, GY - 16), Vector2(cx - 10, GY - 6), Color("6a7384"), 3.0)
+		_line(Vector2(cx + 8, GY - 16), Vector2(cx + 10, GY - 6), Color("6a7384"), 3.0)
+		_line(Vector2(cx - side * 15, GY - 24), Vector2(AX + side * 60, GY - 10), Color("8a94a6"), 3.0)
+		# para-raios com luz piscando
+		_line(Vector2(cx + side * 26, GY), Vector2(cx + side * 26, GY - 80), Color("6a7384"), 2.0)
+		if sin(t * 3.0 + side) > 0: R(cx + side * 26 - 2, GY - 84, 4, 4, Color("ff4a4a"))
+		_glow(Vector2(cx + side * 26, GY - 74), 10.0, Color("fff3a8"), 0.04 + 0.22 * dark)
+
+
+func _claw(p: Vector2, dir: float, ext: float, open: float) -> void:  # braço com garra; dir = -1 (direita -> esquerda) ou 1
+	var reach := 26.0 * ext
+	var tip := p + Vector2(dir * reach, 0)
+	_line(p, tip, Color("9aa4b4"), 4.0)
+	_line(p + Vector2(0, -3), tip + Vector2(0, -3), Color(1, 1, 1, 0.25), 1.0)
+	var o := 3.0 + 4.0 * open
+	_line(tip, tip + Vector2(dir * 7, -o), Color("ffb547"), 3.0)
+	_line(tip, tip + Vector2(dir * 7, o), Color("ffb547"), 3.0)
 
 
 func _assembly() -> void:
 	var l: int = game.lv[game.ASM]
+	_pad_base()
 	if l < 1:
-		_dashed(AX - 70, GY - 120, 140, 120, Color(1, 1, 1, 0.22))
-		_txt("Montagem do foguete · bloqueada", Vector2(AX, GY - 55), 11, Color(1, 1, 1, 0.33))
+		_txt("Montagem do foguete · bloqueada", Vector2(AX, GY + 18), 11, Color(1, 1, 1, 0.45))
 		return
-	var py := GY - 8
+	var py := GY - 14
 	var inst: Dictionary = game.inst
 	var req: Dictionary = game.REQ
 	var fr := func(k: String) -> float: return float(inst[k]) / req[k]
-	R(AX - 60, py, 120, 8, Color("777777"))
-	_line(Vector2(AX - 52, py), Vector2(AX - 52, py - 270), Color("666666"), 6.0)
-	var yy := py - 14
-	while yy > py - 270:
-		_line(Vector2(AX - 52, yy), Vector2(AX - 34, yy), Color("555555")); yy -= 18
 	var launch: float = game.launch
+	var working: bool = game.run[game.ASM] > 0.0 and launch < 0.0
+	# colunas de treliça com garras que montam o foguete
+	for side in [-1, 1]:
+		var cx: float = AX + side * 56.0
+		_line(Vector2(cx - 5, py), Vector2(cx - 5, py - 280), Color("5a6474"), 3.0)
+		_line(Vector2(cx + 5, py), Vector2(cx + 5, py - 280), Color("5a6474"), 3.0)
+		var yy := py - 10.0
+		var k := 0
+		while yy > py - 280:
+			_line(Vector2(cx - 5, yy), Vector2(cx + 5, yy - 10), Color("4a5464"), 1.5)
+			_line(Vector2(cx + 5, yy), Vector2(cx - 5, yy - 10), Color("4a5464"), 1.5)
+			yy -= 10.0; k += 1
+		R(cx - 8, py - 284, 16, 5, Color("7a8494"))
+		if sin(t * 4.0 + side) > 0: R(cx - 2, py - 290, 4, 4, Color("ffb547"))
+		for a_i in 4:  # 4 garras por coluna, em alturas diferentes
+			var ay: float = py - 40.0 - a_i * 62.0
+			var ext: float = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 2.2 + a_i * 1.4 + side)) if working else (0.0 if launch >= 3.0 else 0.12)
+			_claw(Vector2(cx - side * 5, ay), -side, ext, 0.5 + 0.5 * sin(t * 6.0 + a_i))
+			if working and ext > 0.8 and randf() < 0.12:
+				parts.append({"p": Vector2(cx - side * (5 + 26 * ext), ay), "v": Vector2(randf_range(-2, 2), randf_range(-3, -1)), "l": 0.4, "c": Color("ffd86b")})
 	var dy := pow(launch - 6.0, 2) * 70.0 if launch > 6.0 else 0.0
 	if launch >= 6.0 and not launched:
 		launched = true
