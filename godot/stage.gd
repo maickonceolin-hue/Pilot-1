@@ -35,6 +35,8 @@ var font: Font
 var fundo_tex: Texture2D
 var broca_tex: Array = []     # brocas viradas para a direita
 var broca_tex_l: Array = []   # as mesmas viradas para a esquerda
+var item_tex := {}            # sprites dos itens que andam nas esteiras (por id)
+const ITEM_COL := {"ferro": "9a8f80", "barra": "8a94b0", "chapa": "aab4c0", "parafuso": "9aa0c0", "engrenagem": "8a90a8", "tanque": "7a90a8", "casco": "c8ccd6", "motor": "8a8ab0", "avionica": "5aff8a", "aleta": "d04a5a", "escudo": "ff9a3a", "cabine": "c78aff"}
 
 
 func _ready() -> void:
@@ -47,6 +49,8 @@ func _ready() -> void:
 		var im := tx.get_image()
 		im.flip_x()
 		broca_tex_l.append(ImageTexture.create_from_image(im))
+	for id in ITEM_COL:
+		if ResourceLoader.exists("res://art/item_%s.png" % id): item_tex[id] = load("res://art/item_%s.png" % id)
 	reset_fx()
 	for i in 110:
 		stars.append(Vector3(_h(i) * W, _h(i + 99) * (GY - 120), _h(i + 7) * 1.6 + 0.4))
@@ -577,7 +581,7 @@ func _floor(f: int) -> void:
 		flash[f] = maxf(0.0, flash[f] - 0.03)
 
 
-func _belt_dots(a: Vector2, b: Vector2, on: bool, col: Color, spacing := 34.0) -> void:  # pontinhos andando de a para b
+func _belt_dots(a: Vector2, b: Vector2, on: bool, col: Color, spacing := 34.0, items: Array = [], lift := 0.0) -> void:  # itens andando de a para b
 	var d := b - a
 	var len := d.length()
 	if len < 2.0: return
@@ -585,8 +589,16 @@ func _belt_dots(a: Vector2, b: Vector2, on: bool, col: Color, spacing := 34.0) -
 	var dir := d / len
 	for m in n:
 		var u := fmod((t * 35.0 if on else 0.0) + m * len / n, len)
-		var p := a + dir * u
-		R(p.x - 2, p.y - 2, 5, 5, col)
+		var p := a + dir * u + Vector2(0, lift)
+		var id: String = items[m % items.size()] if items.size() > 0 else ""
+		if id != "" and item_tex.has(id):
+			var tx: Texture2D = item_tex[id]
+			var hh := 20.0
+			var ww := hh * tx.get_width() / tx.get_height()
+			draw_texture_rect(tx, Rect2(p.x - ww / 2, p.y - hh / 2, ww, hh), false)
+		else:
+			var c := Color(ITEM_COL[id]) if id != "" else col
+			R(p.x - 3, p.y - 3, 6, 6, c)
 
 
 func _belts() -> void:
@@ -598,7 +610,7 @@ func _belts() -> void:
 	var tl: float = TX - w0 / 2
 	if tl > bx0:
 		R(bx0, gy, tl - bx0, 6, belt_c); R(bx0, gy - 1, tl - bx0, 1, Color(1, 1, 1, 0.12))
-		_belt_dots(Vector2(bx0, gy - 3), Vector2(tl, gy - 3), game.lv[1] >= 1 and game.run[1] > 0.0, Color("9a8f80"))
+		_belt_dots(Vector2(bx0, gy - 3), Vector2(tl, gy - 3), game.lv[1] >= 1 and game.run[1] > 0.0, Color("9a8f80"), 34.0, ["ferro"], -6.0)
 	# 2) barras: esteira vertical à direita, saindo da fundição e entrando na chapa (e nos andares seguintes)
 	var rx := TX + w0 / 2 + 8
 	var top := 1
@@ -610,7 +622,11 @@ func _belts() -> void:
 	R(rx, y_top, 5, y1 - y_top, belt_c)
 	R(rx - 12, y1 - 2, 12, 5, belt_c)  # sai da fundição
 	var bus_on: bool = game.lv[1] >= 1 and game.run[1] > 0.0
-	_belt_dots(Vector2(rx + 2, y1), Vector2(rx + 2, y_top), bus_on, Color("c8ccd6"), 22.0)
+	var mats := ["barra"]   # materiais que sobem pela esteira vertical, conforme os andares comprados
+	if game.lv[2] >= 1: mats.append("chapa")
+	if game.lv[3] >= 1: mats.append("parafuso")
+	if game.lv[4] >= 1: mats.append("engrenagem")
+	_belt_dots(Vector2(rx + 2, y1), Vector2(rx + 2, y_top), bus_on, Color("c8ccd6"), 26.0, mats)
 	for f in range(2, game.ASM):  # ramais de entrada em cada andar comprado (começando pela chapa)
 		var g := _fl(f)
 		var ym: float = g.y + FH / 2
@@ -631,8 +647,12 @@ func _belts() -> void:
 			var ax := AX - 70.0
 			R(fx, gy, ax - fx, 6, belt_c)
 			var on: bool = game.run[game.ASM] > 0.0
-			_belt_dots(Vector2(fx + 2, ys), Vector2(fx + 2, gy + 3), on, Color("c8ccd6"), 26.0)
-			_belt_dots(Vector2(fx, gy - 3), Vector2(ax, gy - 3), on, Color("c8ccd6"), 30.0)
+			var part_ids := ["", "", "", "", "", "tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]
+			var parts_on := []
+			for f in range(5, game.ASM):
+				if game.lv[f] >= 1: parts_on.append(part_ids[f])
+			_belt_dots(Vector2(fx + 2, ys), Vector2(fx + 2, gy + 3), on, Color("c8ccd6"), 30.0, parts_on)
+			_belt_dots(Vector2(fx, gy - 3), Vector2(ax, gy - 3), on, Color("c8ccd6"), 34.0, parts_on, -6.0)
 
 
 func ASM_TOP_FLOOR() -> int:  # andar de peças mais alto já comprado

@@ -7,6 +7,7 @@ extends SceneTree
 func _init() -> void:
 	_fundo()
 	_brocas()
+	_itens()
 	quit()
 
 
@@ -69,3 +70,44 @@ func _brocas() -> void:
 		out = out.get_region(used)
 		out.save_png("res://art/broca%d.png" % (i + 1))
 		print("broca", i + 1, " ", out.get_size())
+
+
+# itens que andam nas esteiras: imagens com "fundo transparente" falso (xadrez + marca d'água) -> alfa de verdade
+func _itens() -> void:
+	for id in ["motor", "tanque", "parafuso", "engrenagem", "barra"]:
+		var im := Image.load_from_file("res://art/src_item_%s.webp" % id)
+		im.convert(Image.FORMAT_RGBA8)
+		var w := im.get_width()
+		var h := im.get_height()
+		var seen := PackedByteArray()
+		seen.resize(w * h)
+		var stack: Array = []
+		for x in w:
+			stack.append(Vector2i(x, 0)); stack.append(Vector2i(x, h - 1))
+		for y in h:
+			stack.append(Vector2i(0, y)); stack.append(Vector2i(w - 1, y))
+		while not stack.is_empty():
+			var p: Vector2i = stack.pop_back()
+			if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h: continue
+			var k := p.y * w + p.x
+			if seen[k] == 1: continue
+			var c := im.get_pixelv(p)
+			var r := c.r * 255.0
+			var g := c.g * 255.0
+			var b := c.b * 255.0
+			var mx := maxf(r, maxf(g, b))
+			var mn := minf(r, minf(g, b))
+			var bright := (r + g + b) / 3.0
+			var is_bg := bright > 205.0 and mx - mn < 50.0                       # xadrez claro / branco
+			var is_shadow := bright > 120.0 and bright <= 205.0 and mx - mn < 70.0 and b >= r - 5.0 and mx < 235.0  # sombra lavanda
+			if not (is_bg or is_shadow): continue
+			seen[k] = 1
+			im.set_pixelv(p, Color(0, 0, 0, 0))
+			stack.append(p + Vector2i(1, 0)); stack.append(p + Vector2i(-1, 0)); stack.append(p + Vector2i(0, 1)); stack.append(p + Vector2i(0, -1))
+		var used := im.get_used_rect()
+		var out := im.get_region(used)
+		var m := maxi(out.get_width(), out.get_height())
+		var s := 96.0 / m
+		out.resize(int(out.get_width() * s), int(out.get_height() * s), Image.INTERPOLATE_LANCZOS)
+		out.save_png("res://art/item_%s.png" % id)
+		print("item ", id, " ", out.get_size())
