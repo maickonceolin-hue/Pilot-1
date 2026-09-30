@@ -70,7 +70,7 @@ Scene.init = function (cv, onReady) {
   this.lastSt = S.lv.map(stageOf);
   let pending = 5;
   const done = () => { if (--pending === 0) { onReady && onReady(); } };
-  const ld = (key, src) => { const im = new Image(); im.onload = () => { this.img[key] = im; done(); }; im.onerror = done; im.src = src; };
+  const ld = (key, src) => { const im = new Image(); im.onload = () => { this.img[key] = im; done(); }; im.onerror = done; im.src = (window.ART && window.ART[key]) || src; };   // ART: imagens embutidas (arquivo único)
   ld('fundo', 'art/fundo.png');
   for (let i = 1; i <= 4; i++) ld('b' + i, `art/broca${i}.png`);
 };
