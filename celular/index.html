@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#12141a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Fábrica Clicker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div id="day">Dia 1 · 06:00</div>
+    <div id="money">$0</div>
+    <button id="sellall" class="btn">Vender tudo</button>
+    <button id="menubtn" class="btn ico" aria-label="Menu">☰</button>
+    <div id="menu" hidden>
+      <button id="snd" class="btn">🔊 Som: ligado</button>
+      <button id="how" class="btn">Como jogar</button>
+      <button id="reset" class="btn danger">Reiniciar jogo</button>
+    </div>
+  </header>
+
+  <section id="stage">
+    <canvas id="c"></canvas>
+    <div id="era"></div>
+    <div id="clickinfo"></div>
+    <div id="cam">
+      <button data-x="340">⛏ Mina</button>
+      <button data-x="960">🏭 Torre</button>
+      <button data-x="1230">🚀 Foguete</button>
+    </div>
+    <div id="hint">arraste para mover · toque para produzir</div>
+    <div id="end" hidden>
+      <h2>🚀 O foguete decolou!</h2>
+      <p>Da mina de ferro até o espaço: você construiu uma indústria inteira.<br><span id="endtxt"></span></p>
+      <button id="again" class="btn">Jogar de novo</button>
+    </div>
+  </section>
+
+  <nav id="tabs">
+    <button data-tab="fab" class="on">Fábricas</button>
+    <button data-tab="est">Estoque</button>
+    <button data-tab="upg">Melhorias</button>
+    <button data-tab="roc">Foguete</button>
+  </nav>
+
+  <main id="panels">
+    <section id="p-fab" class="panel on"></section>
+    <section id="p-est" class="panel"><div id="diag"></div><div id="stock"></div></section>
+    <section id="p-upg" class="panel"></section>
+    <section id="p-roc" class="panel"></section>
+  </main>
+</div>
+
+<div id="howbox" hidden>
+  <div class="box">
+    <h3>Como jogar</h3>
+    <p><b>1.</b> Toque na mina para minerar ferro e venda no <b>Estoque</b>.</p>
+    <p><b>2.</b> Compre a broca automática e as próximas fábricas em <b>Fábricas</b>: Fundição, Chapas, Parafusos… até a Montagem do foguete.</p>
+    <p><b>3.</b> Tudo que uma fábrica produz vai para a esteira (alimenta a próxima) ou para o estoque (para vender). Use o controle deslizante de cada item.</p>
+    <p><b>4.</b> Toque em qualquer fábrica para acelerá-la. O painel <b>Estoque</b> mostra o gargalo da produção.</p>
+    <p><b>5.</b> Reúna as 7 peças do foguete e lance!</p>
+    <button id="howclose" class="btn">Entendi</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+<script src="scene.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
