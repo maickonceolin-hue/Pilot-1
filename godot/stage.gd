@@ -85,10 +85,18 @@ func _fl(f: int) -> Dictionary:
 	return {"w": w, "y": GY - (j + 1) * FH, "x0": TX - w / 2}
 
 
+func _launch_rect() -> Rect2:
+	return Rect2(AX - 66, GY - 350, 132, 32)
+
+
 func _gui_input(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT): return
 	_layout()
 	var p: Vector2 = (e.position - origin) / sc
+	if game.launch_ready() and _launch_rect().grow(6).has_point(p):
+		game.start_launch()
+		shake = 6.0
+		return
 	var f := -1
 	if p.x < ox + 340 and p.y > 230: f = 0
 	elif p.x > AX - 75: f = game.ASM
@@ -198,11 +206,11 @@ func _draw() -> void:
 	var rt: float = GY - (game.ASM - 1) * FH
 	R(TX - 160, rt - 6, 320, 6, Color("2b3340")); R(TX - 160, rt - 7, 320, 1, Color(0.35, 0.85, 1.0, 0.6))
 	for k in 2:  # antenas com luz de aviso
-		var ax: float = TX - 120 + k * 40
+		var ax: float = TX - 130 + k * 36
 		_line(Vector2(ax, rt - 6), Vector2(ax, rt - 38), Color("8a97ab"), 2.0)
 		if sin(t * 3 + k * 2) > 0: R(ax - 2, rt - 42, 4, 4, Color("ff4a4a"))
-	var dc := Vector2(TX + 100, rt - 12)  # radar girando
-	_line(dc + Vector2(0, 6), dc, Color("8a97ab"), 3.0)
+	var dc := Vector2(TX - 20, rt - 14)  # radar girando
+	_line(dc + Vector2(0, 8), dc, Color("8a97ab"), 3.0)
 	_line(dc + Vector2(-12, 0).rotated(t * 1.5), dc + Vector2(12, 0).rotated(t * 1.5), Color("c8d4e4"), 3.0)
 	if any_run: _puff(Vector2(TX - 60, rt - 8), 0.04)
 	_assembly()
@@ -548,12 +556,7 @@ func _floor(f: int) -> void:
 		var lx := ix + iw * (k + 0.5) / 3.0
 		R(lx, iy + 3, 1, 4, Color("556070")); R(lx - 3, iy + 7, 7, 2, Color("c8d4e4"))
 		if built: _glow(Vector2(lx, iy + 10), 9, acc, 0.14 if on else 0.05)
-	# elevador de vidro à direita (cabine sobe e desce)
-	var ex := x0 + w - 30
-	R(ex, iy, 14, ih, Color(0.3, 0.6, 0.8, 0.12))
-	draw_rect(Rect2(ex, iy, 14, ih), Color(0.5, 0.8, 1.0, 0.35), false, 1.0)
-	var cab: float = iy + (ih - 10) * (0.5 + 0.5 * sin(t * 1.2 + f * 1.7)) if built else iy + ih - 10
-	R(ex + 2, cab, 10, 8, Color(acc.r, acc.g, acc.b, 0.85)); R(ex + 2, cab, 10, 2, Color(1, 1, 1, 0.4))
+	_floor_belt(f, built, on)
 	# máquinas (mais unidades conforme a evolução)
 	var ax0 := x0 + 126
 	var ax1 := x0 + w - 42
@@ -564,18 +567,17 @@ func _floor(f: int) -> void:
 	if built and st >= 2:
 		draw_rect(Rect2(x0 + 10, y + 6, w - 20, FH - 10), Color("ffd86b") if gold else Color(0.75, 0.8, 0.9, 0.5), false, 1.5)
 	if not on: R(ix, iy, iw, ih, Color(0, 0, 0, 0.5 if built else 0.68))
-	# placa do andar (nome, nível e eficiência)
+	# placa do andar (nome, nível e eficiência) — compacta, para sobrar espaço para a esteira
 	var eff: float = clampf(game.fac_eff[f], 0.0, 1.0)
-	R(x0 + 14, y + 9, 106, 22, Color(0.02, 0.05, 0.09, 0.85))
-	draw_rect(Rect2(x0 + 14, y + 9, 106, 22), Color(acc.r, acc.g, acc.b, 0.5 if built else 0.2), false, 1.0)
-	var fs: int = 10 if game.F[f].short.length() > 8 else 11
+	R(x0 + 14, y + 7, 106, 15, Color(0.02, 0.05, 0.09, 0.85))
+	draw_rect(Rect2(x0 + 14, y + 7, 106, 15), Color(acc.r, acc.g, acc.b, 0.5 if built else 0.2), false, 1.0)
+	var fs: int = 9 if game.F[f].short.length() > 8 else 10
 	if built:
-		_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + 67, y + 19), fs, Color.WHITE if on else Color("ff8a8a"))
-		R(x0 + 18, y + 24, 98, 4, Color(1, 1, 1, 0.15))
-		R(x0 + 18, y + 24, 98 * eff, 4, Color("5ad19a") if eff > 0.9 else (Color("ffd86b") if eff > 0.5 else Color("ff6b6b")))
+		_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + 67, y + 17), fs, Color.WHITE if on else Color("ff8a8a"))
+		R(x0 + 16, y + 19, 102, 2, Color(1, 1, 1, 0.15))
+		R(x0 + 16, y + 19, 102 * eff, 2, Color("5ad19a") if eff > 0.9 else (Color("ffd86b") if eff > 0.5 else Color("ff6b6b")))
 	else:
-		_txt("%s" % game.F[f].short, Vector2(x0 + 67, y + 18), fs, Color(0.6, 0.65, 0.72))
-		_txt("inativo", Vector2(x0 + 67, y + 28), 9, Color(0.45, 0.5, 0.58))
+		_txt("%s · inativo" % game.F[f].short, Vector2(x0 + 67, y + 17), fs, Color(0.55, 0.6, 0.68))
 	if flash[f] > 0.0:
 		R(x0 - 6, y - 2, w + 12, FH + 4, Color(1, 1, 1, flash[f] * 0.6))
 		flash[f] = maxf(0.0, flash[f] - 0.03)
@@ -602,9 +604,10 @@ func _belt_dots(a: Vector2, b: Vector2, on: bool, col: Color, spacing := 34.0, i
 			R(p.x - 3, p.y - 3, 6, 6, c)
 
 
-# Elevadores entre os andares: o item produzido no andar k sobe até o andar k+1 (um item por vez):
-# barra (fundição -> chapas), chapa (-> parafusos), parafuso (-> engrenagens), engrenagem (-> tanques),
-# tanque (-> casco), casco (-> motores), motor (-> eletrônica), aviônica (-> aletas), aleta (-> escudo), escudo (-> cabine)
+# Fluxo dos itens (como no desenho): o minério entra na fundição pela esquerda; dentro de cada andar a esteira
+# cruza a sala; o item produzido sai pelo lado oposto e um elevador o leva ao andar de cima, que o recebe
+# pelo mesmo lado. Os andares ímpares entram pela esquerda e saem pela direita; os pares, o contrário.
+# Depois da cabine, o último elevador leva tudo ao centro de distribuição no telhado.
 const LIFT_ITEMS := ["", "barra", "chapa", "parafuso", "engrenagem", "tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]
 
 
@@ -617,76 +620,119 @@ func _item(id: String, p: Vector2, maxside := 22.0) -> void:
 		R(p.x - 4, p.y - 4, 8, 8, Color(ITEM_COL[id]))
 
 
-func _lift(k: int) -> void:  # elevador do andar k para o andar k+1 (poços alternados em duas colunas)
+func _bely(f: int) -> float:  # altura (centro) da esteira do andar f
+	return _fl(f).y + FH - 6.0
+
+
+func _floor_belt(f: int, built: bool, on: bool) -> void:
+	var g := _fl(f)
+	var by := _bely(f)
+	var d := 1.0 if f % 2 == 1 else -1.0
+	var xa: float = g.x0 - 2.0
+	var xb: float = g.x0 + g.w + 2.0
+	R(xa, by - 2, xb - xa, 5, Color("2a313c")); R(xa, by - 3, xb - xa, 1, Color(1, 1, 1, 0.14))
+	if not built: return
+	var in_id: String = "ferro" if f == 1 else LIFT_ITEMS[f - 1]
+	var out_id: String = LIFT_ITEMS[f]
+	var len := xb - xa
+	var n := maxi(3, int(len / 30.0))
+	for m in n:
+		var sdist := fmod((t * 32.0 if on else 0.0) + m * len / n, len)
+		var x := xa + sdist if d > 0.0 else xb - sdist
+		_item(in_id if sdist < len / 2.0 else out_id, Vector2(x, by - 10), 14.0)
+
+
+func _lift(k: int) -> void:  # elevador do andar k para o k+1 (k = 11: sobe até o centro de distribuição no telhado)
 	var g1 := _fl(k)
-	var g2 := _fl(k + 1)
-	var cx := TX + 160.0 + (k % 2) * 22.0
-	var y_out: float = g1.y + FH - 11      # saída na parte de baixo do andar k
-	var y_in: float = g2.y + 11            # entrada na parte de cima do andar k+1
+	var side := 1.0 if k % 2 == 1 else -1.0           # ímpar: sai pela direita; par: pela esquerda
+	var cx := TX + side * 160.0
+	var y_out := _bely(k)
+	var y_in: float
+	var wall2 := 0.0
+	if k < game.ASM - 1:
+		var g2 := _fl(k + 1)
+		y_in = _bely(k + 1)
+		wall2 = g2.x0 + g2.w if side > 0.0 else g2.x0
+	else:
+		y_in = GY - (game.ASM - 1) * FH - 12.0           # entrada do centro de distribuição
+		wall2 = TX + 150.0
+	var wall1: float = g1.x0 + g1.w if side > 0.0 else g1.x0
 	var on: bool = game.lv[k] >= 1
 	var rail := Color("5a6474") if on else Color("3a4250")
-	# conexões com as paredes dos andares
-	var x1: float = g1.x0 + g1.w
-	var x2: float = g2.x0 + g2.w
-	R(x1 - 2, y_out - 2, cx - x1 + 4, 5, Color("333a45"))
-	R(x2 - 2, y_in - 2, cx - x2 + 4, 5, Color("333a45"))
-	# poço (dois trilhos) e base
-	_line(Vector2(cx - 12, y_in - 6), Vector2(cx - 12, y_out + 6), rail, 2.0)
-	_line(Vector2(cx + 12, y_in - 6), Vector2(cx + 12, y_out + 6), rail, 2.0)
-	R(cx - 13, y_out + 5, 26, 3, rail); R(cx - 13, y_in - 8, 26, 3, rail)
+	var bc := Color("2a313c")
+	R(minf(wall1, cx) - 2, y_out - 2, absf(cx - wall1) + 4, 5, bc)        # saída do andar até o poço
+	R(minf(wall2, cx) - 2, y_in - 2, absf(cx - wall2) + 4, 5, bc)         # poço até a entrada do próximo andar
+	_line(Vector2(cx - 11, y_in - 9), Vector2(cx - 11, y_out + 8), rail, 2.0)
+	_line(Vector2(cx + 11, y_in - 9), Vector2(cx + 11, y_out + 8), rail, 2.0)
+	R(cx - 12, y_out + 6, 24, 3, rail); R(cx - 12, y_in - 11, 24, 3, rail)
 	if not on: return
-	# cabine sobe carregando o item; volta vazia
-	var cyc := 2.4
-	var ph := fmod(anim[k] * 1.0, cyc) / cyc
-	var up := ph < 0.6
-	var u := smoothstep(0.0, 1.0, ph / 0.6) if up else 1.0 - smoothstep(0.0, 1.0, (ph - 0.6) / 0.4)
+	var cyc := 3.0    # sobe devagar com o item e desce vazio
+	var ph := fmod(anim[k], cyc) / cyc
+	var up := ph < 0.65
+	var u := smoothstep(0.0, 1.0, ph / 0.65) if up else 1.0 - smoothstep(0.0, 1.0, (ph - 0.65) / 0.35)
 	if game.run[k] <= 0.0 and ph > 0.05: u = 0.0
 	var cy: float = lerpf(y_out, y_in, u)
-	R(cx - 11, cy - 11, 22, 22, Color(0.05, 0.08, 0.13, 0.85))
-	draw_rect(Rect2(cx - 11, cy - 11, 22, 22), Color("8a97ab"), false, 1.5)
-	if up and game.run[k] > 0.0: _item(LIFT_ITEMS[k], Vector2(cx, cy), 17.0)
+	R(cx - 10, cy - 10, 20, 20, Color(0.05, 0.08, 0.13, 0.9))
+	draw_rect(Rect2(cx - 10, cy - 10, 20, 20), Color("8a97ab"), false, 1.5)
+	if up and game.run[k] > 0.0: _item(LIFT_ITEMS[k], Vector2(cx, cy), 15.0)
 
 
 func _belts() -> void:
-	var w0 := 300.0
-	var belt_c := Color("333a45")
-	var gy := GY - 10
-	# minério: da recepção (estoque) para a fundição, na altura do chão
+	var belt_c := Color("2a313c")
+	# minério: da recepção da mina até a entrada da fundição (esquerda do andar 1), na altura da esteira do andar
+	var by := _bely(1)
 	var bx0: float = ox + 764.0
-	var tl: float = TX - w0 / 2
+	var tl: float = _fl(1).x0 - 2.0
 	if tl > bx0:
-		R(bx0, gy, tl - bx0, 6, belt_c); R(bx0, gy - 1, tl - bx0, 1, Color(1, 1, 1, 0.12))
-		_belt_dots(Vector2(bx0, gy - 3), Vector2(tl, gy - 3), game.lv[1] >= 1 and game.run[1] > 0.0, Color("9a8f80"), 34.0, ["ferro"], -6.0)
-	# elevadores da fundição até a cabine
-	for k in range(1, game.ASM - 1): _lift(k)
-	# depois da base do foguete: outro elevador leva as peças, uma por vez, até a montagem
+		R(bx0, by - 2, tl - bx0, 5, belt_c); R(bx0, by - 3, tl - bx0, 1, Color(1, 1, 1, 0.14))
+		_belt_dots(Vector2(bx0, by), Vector2(tl, by), game.lv[1] >= 1 and game.run[1] > 0.0, Color("9a8f80"), 34.0, ["ferro"], -8.0)
+	for k in range(1, game.ASM): _lift(k)
+	_dist_center()
+	# com a base do foguete: um elevador leva os itens, um por vez, do centro de distribuição até a base
 	if game.lv[game.ASM] >= 1:
-		var fx := TX + 160.0 + 2 * 22.0 + 26.0
-		var ytop: float = _fl(game.ASM - 1).y + FH / 2
-		var ax := AX - 66.0
+		var fx := TX + 200.0
+		var rt: float = GY - (game.ASM - 1) * FH
+		var ytop := rt - 27.0
+		var ygr := GY - 6.0
+		var ax := AX - 62.0
 		var rail := Color("7a8494")
-		var g := _fl(game.ASM - 1)
-		R(g.x0 + g.w - 2, ytop - 2, fx - (g.x0 + g.w) + 2, 5, belt_c)
-		_line(Vector2(fx - 12, ytop - 6), Vector2(fx - 12, gy), rail, 2.0)
-		_line(Vector2(fx + 12, ytop - 6), Vector2(fx + 12, gy), rail, 2.0)
-		R(fx - 13, ytop - 8, 26, 3, rail)
-		R(fx - 12, gy, ax - fx + 12, 6, belt_c)
+		R(TX + 120, ytop - 2, fx - (TX + 120), 5, belt_c)              # esteira suspensa saindo do centro
+		_line(Vector2(fx - 11, ytop - 9), Vector2(fx - 11, ygr + 4), rail, 2.0)
+		_line(Vector2(fx + 11, ytop - 9), Vector2(fx + 11, ygr + 4), rail, 2.0)
+		R(fx - 12, ytop - 11, 24, 3, rail)
+		R(fx - 12, ygr - 2, ax - fx + 12, 5, belt_c)                   # esteira do chão até a base
 		var ids := ["tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]
-		var cyc := 6.0
+		var l1 := ygr - ytop
+		var l2 := ax - fx
+		var cyc := (l1 + l2) / 55.0 + 1.5                              # devagar: um item por vez
 		var trip := int(anim[game.ASM] / cyc)
 		var ph := fmod(anim[game.ASM], cyc) / cyc
-		var l1 := gy - 4 - ytop
-		var l2 := ax - fx
-		var d := ph * (l1 + l2)
+		var d := minf(1.0, ph / 0.92) * (l1 + l2)
 		var id: String = ids[trip % ids.size()]
 		if game.run[game.ASM] > 0.0 or ph > 0.02:
 			if d < l1:
 				var cp := Vector2(fx, ytop + d)
-				R(cp.x - 11, cp.y - 11, 22, 22, Color(0.05, 0.08, 0.13, 0.85))
+				R(cp.x - 11, cp.y - 11, 22, 22, Color(0.05, 0.08, 0.13, 0.9))
 				draw_rect(Rect2(cp.x - 11, cp.y - 11, 22, 22), Color("b8c0cc"), false, 1.5)
-				_item(id, cp, 18.0)
+				_item(id, cp, 17.0)
 			else:
-				_item(id, Vector2(fx + (d - l1), gy - 9), 22.0)
+				_item(id, Vector2(fx + (d - l1), ygr - 8), 20.0)
+
+
+func _dist_center() -> void:  # centro de distribuição no telhado: recebe os itens pelo elevador da cabine
+	var rt: float = GY - (game.ASM - 1) * FH
+	var x0 := TX + 52.0
+	R(x0, rt - 40, 98, 34, Color("2b3340")); R(x0, rt - 40, 98, 4, Color("4a5568"))
+	R(x0 + 4, rt - 34, 90, 2, Color(0.35, 0.85, 1.0, 0.5 + 0.3 * sin(t * 3.0)))
+	draw_rect(Rect2(x0 + 6, rt - 30, 58, 20), Color("0b1016")); draw_rect(Rect2(x0 + 6, rt - 30, 58, 20), Color("8a97ab"), false, 1.0)
+	var ids := []
+	for f in range(1, game.ASM):
+		if game.lv[f] >= 1: ids.append(LIFT_ITEMS[f])
+	if ids.size() > 0:
+		var i := int(t * 0.9) % ids.size()
+		_item(ids[i], Vector2(x0 + 35, rt - 20), 17.0)
+		_txt("%d itens" % ids.size(), Vector2(x0 + 80, rt - 17), 9, Color("c8d4e4"))
+	_txt("DISTRIBUIÇÃO", Vector2(x0 + 49, rt - 43), 8, Color("8a97ab"))
 
 
 func _pad_base() -> void:  # base da plataforma: sempre pronta
@@ -752,6 +798,14 @@ func _assembly() -> void:
 			_claw(Vector2(cx - side * 5, ay), -side, ext, 0.5 + 0.5 * sin(t * 6.0 + a_i))
 			if working and ext > 0.8 and randf() < 0.12:
 				parts.append({"p": Vector2(cx - side * (5 + 26 * ext), ay), "v": Vector2(randf_range(-2, 2), randf_range(-3, -1)), "l": 0.4, "c": Color("ffd86b")})
+	if game.launch_ready():   # foguete pronto: o jogador decide a hora de lançar
+		var br := _launch_rect()
+		var pulse := 0.5 + 0.5 * sin(t * 4.0)
+		_glow(br.get_center(), 54.0, Color("ff4a4a"), 0.10 + 0.12 * pulse)
+		R(br.position.x, br.position.y, br.size.x, br.size.y, Color(0.75 + 0.2 * pulse, 0.16, 0.16))
+		draw_rect(br, Color("ffd0d0"), false, 2.0)
+		_txt("LANÇAR FOGUETE", br.get_center() + Vector2(0, 5), 13, Color.WHITE)
+		_txt("clique para decolar", br.get_center() + Vector2(0, 26), 10, Color(1, 1, 1, 0.75))
 	var dy := pow(launch - 6.0, 2) * 70.0 if launch > 6.0 else 0.0
 	if launch >= 6.0 and not launched:
 		launched = true

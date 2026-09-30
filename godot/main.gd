@@ -371,9 +371,6 @@ func step(dt: float) -> void:
 		cons_r[i] += (cons_now[i] / dt - cons_r[i]) * a2
 		dem_r[i] += (dem[i] / dt - dem_r[i]) * a2
 		sc_r[i] += ((sc[i] if dem[i] > 0.0 else 1.0) - sc_r[i]) * a2
-	if launch < 0.0 and rocket_done():
-		launch = 0.0
-		sfx("stage")
 	if launch >= 0.0:
 		launch += dt
 		if launch > 9.0 and not won:
@@ -404,6 +401,16 @@ func clock() -> String:  # relógio do jogo: o dia começa às 06:00
 
 func day() -> int:
 	return int(play / DAY_SECS) + 1
+
+
+func launch_ready() -> bool:  # foguete completo e ainda no chão: o jogador lança pelo botão da base
+	return lv[ASM] >= 1 and launch < 0.0 and rocket_done()
+
+
+func start_launch() -> void:
+	if launch_ready():
+		launch = 0.0
+		sfx("stage")
 
 
 func sell(i: int) -> float:
@@ -760,5 +767,5 @@ func refresh() -> void:
 	for k in REQ:
 		rocket_bars[k].label.text = "%s  %d / %d" % [ITEMS[IX[k]].n, int(inst[k] + 1e-6), REQ[k]]
 		rocket_bars[k].bar.value = inst[k]
-	rocket_msg.text = "Desbloqueie a Montagem do foguete para instalar as peças." if lv[ASM] < 1 else ("Foguete completo!" if launch >= 0.0 else "A montagem instala as peças que chegarem pela esteira.")
+	rocket_msg.text = "Desbloqueie a Montagem do foguete para instalar as peças." if lv[ASM] < 1 else (("Foguete em lançamento!" if launch >= 0.0 else ("Foguete pronto! Clique em LANÇAR FOGUETE na base para decolar e encerrar o jogo." if rocket_done() else "A montagem instala as peças que chegarem pela esteira.")))
 	era_label.text = "Mina em funcionamento" if (lv[0] >= 1 and era() == 0) else ERAS[era()]
