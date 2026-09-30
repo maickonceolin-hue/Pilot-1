@@ -602,65 +602,91 @@ func _belt_dots(a: Vector2, b: Vector2, on: bool, col: Color, spacing := 34.0, i
 			R(p.x - 3, p.y - 3, 6, 6, c)
 
 
+# Elevadores entre os andares: o item produzido no andar k sobe até o andar k+1 (um item por vez):
+# barra (fundição -> chapas), chapa (-> parafusos), parafuso (-> engrenagens), engrenagem (-> tanques),
+# tanque (-> casco), casco (-> motores), motor (-> eletrônica), aviônica (-> aletas), aleta (-> escudo), escudo (-> cabine)
+const LIFT_ITEMS := ["", "barra", "chapa", "parafuso", "engrenagem", "tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]
+
+
+func _item(id: String, p: Vector2, maxside := 22.0) -> void:
+	if item_tex.has(id):
+		var tx: Texture2D = item_tex[id]
+		var k := maxside / maxf(tx.get_width(), tx.get_height())
+		draw_texture_rect(tx, Rect2(p.x - tx.get_width() * k / 2, p.y - tx.get_height() * k / 2, tx.get_width() * k, tx.get_height() * k), false)
+	else:
+		R(p.x - 4, p.y - 4, 8, 8, Color(ITEM_COL[id]))
+
+
+func _lift(k: int) -> void:  # elevador do andar k para o andar k+1 (poços alternados em duas colunas)
+	var g1 := _fl(k)
+	var g2 := _fl(k + 1)
+	var cx := TX + 160.0 + (k % 2) * 22.0
+	var y_out: float = g1.y + FH - 11      # saída na parte de baixo do andar k
+	var y_in: float = g2.y + 11            # entrada na parte de cima do andar k+1
+	var on: bool = game.lv[k] >= 1
+	var rail := Color("5a6474") if on else Color("3a4250")
+	# conexões com as paredes dos andares
+	var x1: float = g1.x0 + g1.w
+	var x2: float = g2.x0 + g2.w
+	R(x1 - 2, y_out - 2, cx - x1 + 4, 5, Color("333a45"))
+	R(x2 - 2, y_in - 2, cx - x2 + 4, 5, Color("333a45"))
+	# poço (dois trilhos) e base
+	_line(Vector2(cx - 12, y_in - 6), Vector2(cx - 12, y_out + 6), rail, 2.0)
+	_line(Vector2(cx + 12, y_in - 6), Vector2(cx + 12, y_out + 6), rail, 2.0)
+	R(cx - 13, y_out + 5, 26, 3, rail); R(cx - 13, y_in - 8, 26, 3, rail)
+	if not on: return
+	# cabine sobe carregando o item; volta vazia
+	var cyc := 2.4
+	var ph := fmod(anim[k] * 1.0, cyc) / cyc
+	var up := ph < 0.6
+	var u := smoothstep(0.0, 1.0, ph / 0.6) if up else 1.0 - smoothstep(0.0, 1.0, (ph - 0.6) / 0.4)
+	if game.run[k] <= 0.0 and ph > 0.05: u = 0.0
+	var cy: float = lerpf(y_out, y_in, u)
+	R(cx - 11, cy - 11, 22, 22, Color(0.05, 0.08, 0.13, 0.85))
+	draw_rect(Rect2(cx - 11, cy - 11, 22, 22), Color("8a97ab"), false, 1.5)
+	if up and game.run[k] > 0.0: _item(LIFT_ITEMS[k], Vector2(cx, cy), 17.0)
+
+
 func _belts() -> void:
 	var w0 := 300.0
 	var belt_c := Color("333a45")
 	var gy := GY - 10
-	# 1) estoque da mina (recepção) -> fundição, na altura do chão
+	# minério: da recepção (estoque) para a fundição, na altura do chão
 	var bx0: float = ox + 764.0
 	var tl: float = TX - w0 / 2
 	if tl > bx0:
 		R(bx0, gy, tl - bx0, 6, belt_c); R(bx0, gy - 1, tl - bx0, 1, Color(1, 1, 1, 0.12))
 		_belt_dots(Vector2(bx0, gy - 3), Vector2(tl, gy - 3), game.lv[1] >= 1 and game.run[1] > 0.0, Color("9a8f80"), 34.0, ["ferro"], -6.0)
-	# 2) barras: esteira vertical à direita, saindo da fundição e entrando na chapa (e nos andares seguintes)
-	var rx := TX + w0 / 2 + 8
-	var top := 1
-	for f in range(2, game.ASM):
-		if game.lv[f] >= 1: top = f
-	var y1: float = _fl(1).y + FH / 2
-	var y2: float = _fl(2).y + FH / 2
-	var y_top: float = _fl(maxi(top, 2)).y + FH / 2
-	R(rx, y_top, 5, y1 - y_top, belt_c)
-	R(rx - 12, y1 - 2, 12, 5, belt_c)  # sai da fundição
-	var bus_on: bool = game.lv[1] >= 1 and game.run[1] > 0.0
-	var mats := ["barra"]   # materiais que sobem pela esteira vertical, conforme os andares comprados
-	if game.lv[2] >= 1: mats.append("chapa")
-	if game.lv[3] >= 1: mats.append("parafuso")
-	if game.lv[4] >= 1: mats.append("engrenagem")
-	_belt_dots(Vector2(rx + 2, y1), Vector2(rx + 2, y_top), bus_on, Color("c8ccd6"), 26.0, mats)
-	for f in range(2, game.ASM):  # ramais de entrada em cada andar comprado (começando pela chapa)
-		var g := _fl(f)
-		var ym: float = g.y + FH / 2
-		var done: bool = game.lv[f] >= 1 or f == 2
-		if done: R(g.x0 + g.w - 2, ym - 2, rx - (g.x0 + g.w) + 2, 5, belt_c)
-	# 3) peças para a montagem do foguete
+	# elevadores da fundição até a cabine
+	for k in range(1, game.ASM - 1): _lift(k)
+	# depois da base do foguete: outro elevador leva as peças, uma por vez, até a montagem
 	if game.lv[game.ASM] >= 1:
-		var fx := rx + 18
-		var any_part := false
-		for f in range(5, game.ASM):
-			if game.lv[f] >= 1: any_part = true
-		if any_part:
-			var ys: float = _fl(ASM_TOP_FLOOR()).y + FH / 2
-			R(fx, ys, 5, gy - ys, belt_c)
-			for f in range(5, game.ASM):
-				var g2 := _fl(f)
-				if game.lv[f] >= 1: R(g2.x0 + g2.w - 2, g2.y + FH / 2 - 2, fx - (g2.x0 + g2.w) + 2, 5, belt_c)
-			var ax := AX - 70.0
-			R(fx, gy, ax - fx, 6, belt_c)
-			var on: bool = game.run[game.ASM] > 0.0
-			var part_ids := ["", "", "", "", "", "tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]
-			var parts_on := []
-			for f in range(5, game.ASM):
-				if game.lv[f] >= 1: parts_on.append(part_ids[f])
-			_belt_dots(Vector2(fx + 2, ys), Vector2(fx + 2, gy + 3), on, Color("c8ccd6"), 30.0, parts_on)
-			_belt_dots(Vector2(fx, gy - 3), Vector2(ax, gy - 3), on, Color("c8ccd6"), 34.0, parts_on, -6.0)
-
-
-func ASM_TOP_FLOOR() -> int:  # andar de peças mais alto já comprado
-	var top := 5
-	for f in range(5, game.ASM):
-		if game.lv[f] >= 1: top = f
-	return top
+		var fx := TX + 160.0 + 2 * 22.0 + 26.0
+		var ytop: float = _fl(game.ASM - 1).y + FH / 2
+		var ax := AX - 66.0
+		var rail := Color("7a8494")
+		var g := _fl(game.ASM - 1)
+		R(g.x0 + g.w - 2, ytop - 2, fx - (g.x0 + g.w) + 2, 5, belt_c)
+		_line(Vector2(fx - 12, ytop - 6), Vector2(fx - 12, gy), rail, 2.0)
+		_line(Vector2(fx + 12, ytop - 6), Vector2(fx + 12, gy), rail, 2.0)
+		R(fx - 13, ytop - 8, 26, 3, rail)
+		R(fx - 12, gy, ax - fx + 12, 6, belt_c)
+		var ids := ["tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]
+		var cyc := 6.0
+		var trip := int(anim[game.ASM] / cyc)
+		var ph := fmod(anim[game.ASM], cyc) / cyc
+		var l1 := gy - 4 - ytop
+		var l2 := ax - fx
+		var d := ph * (l1 + l2)
+		var id: String = ids[trip % ids.size()]
+		if game.run[game.ASM] > 0.0 or ph > 0.02:
+			if d < l1:
+				var cp := Vector2(fx, ytop + d)
+				R(cp.x - 11, cp.y - 11, 22, 22, Color(0.05, 0.08, 0.13, 0.85))
+				draw_rect(Rect2(cp.x - 11, cp.y - 11, 22, 22), Color("b8c0cc"), false, 1.5)
+				_item(id, cp, 18.0)
+			else:
+				_item(id, Vector2(fx + (d - l1), gy - 9), 22.0)
 
 
 func _pad_base() -> void:  # base da plataforma: sempre pronta

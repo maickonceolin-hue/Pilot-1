@@ -74,7 +74,7 @@ func _brocas() -> void:
 
 # itens que andam nas esteiras: imagens com "fundo transparente" falso (xadrez + marca d'água) -> alfa de verdade
 func _itens() -> void:
-	for id in ["ferro", "barra", "chapa", "parafuso", "engrenagem", "tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]:
+	for id in ["barra", "chapa", "parafuso", "engrenagem", "tanque", "casco", "motor", "avionica", "aleta", "escudo", "cabine"]:
 		var im := Image.load_from_file("res://art/src_item_%s.webp" % id)
 		im.convert(Image.FORMAT_RGBA8)
 		var w := im.get_width()
