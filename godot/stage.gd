@@ -593,8 +593,9 @@ func _belt_dots(a: Vector2, b: Vector2, on: bool, col: Color, spacing := 34.0, i
 		var id: String = items[m % items.size()] if items.size() > 0 else ""
 		if id != "" and item_tex.has(id):
 			var tx: Texture2D = item_tex[id]
-			var hh := 20.0
-			var ww := hh * tx.get_width() / tx.get_height()
+			var k := 24.0 / maxf(tx.get_width(), tx.get_height())   # maior lado = 24 px
+			var ww := tx.get_width() * k
+			var hh := tx.get_height() * k
 			draw_texture_rect(tx, Rect2(p.x - ww / 2, p.y - hh / 2, ww, hh), false)
 		else:
 			var c := Color(ITEM_COL[id]) if id != "" else col
