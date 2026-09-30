@@ -756,4 +756,4 @@ func refresh() -> void:
 		rocket_bars[k].label.text = "%s  %d / %d" % [ITEMS[IX[k]].n, int(inst[k] + 1e-6), REQ[k]]
 		rocket_bars[k].bar.value = inst[k]
 	rocket_msg.text = "Desbloqueie a Montagem do foguete para instalar as peças." if lv[ASM] < 1 else ("Foguete completo!" if launch >= 0.0 else "A montagem instala as peças que chegarem pela esteira.")
-	era_label.text = ERAS[era()]
+	era_label.text = "Mina em funcionamento" if (lv[0] >= 1 and era() == 0) else ERAS[era()]

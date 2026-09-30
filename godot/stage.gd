@@ -76,7 +76,7 @@ func _gui_input(e: InputEvent) -> void:
 	if f == 0:
 		hit = 0.25
 		for i in 8:
-			parts.append({"p": Vector2(MX + 24, GY - _hill_h(MX + 24)), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1.5)), "l": 1.0, "c": Color("6b4a2e") if i % 2 == 0 else Color("64b04a")})
+			parts.append({"p": Vector2(MX + randf_range(-20, 20), GY - 6), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1.5)), "l": 1.0, "c": Color("7a7a82") if i % 2 == 0 else Color("6b4a2e")})
 
 
 func _process(dt: float) -> void:
@@ -208,75 +208,52 @@ func _sky(e: int) -> void:
 	for i in range(0, int(W), 48): R(i, GY + 30, 26, 3, Color(1, 1, 1, 0.07))
 
 
-func _hill_h(x: float) -> float:  # altura do morro (cúpula) em x
-	var u := (x - MX) / 88.0
-	return 66.0 * pow(maxf(0.0, 1.0 - u * u), 0.7)
+# sprite da entrada da mina (256x256) desenhado em 176x176 com a base no chão
+const MINE_S := 176.0 / 256.0
+const MINE_X0 := MX - 88.0
+const MINE_Y0 := GY - 172.0
+var mine_tex: Texture2D
 
 
-func _hill() -> void:
-	var top := PackedVector2Array()
-	var xx := MX - 88.0
-	while xx <= MX + 88.0 + 0.1:
-		top.append(Vector2(xx, GY - _hill_h(xx)))
-		xx += 4.0
-	var body := PackedVector2Array(top)
-	body.append(Vector2(MX + 88, GY)); body.append(Vector2(MX - 88, GY))
-	draw_colored_polygon(body, Color("6b4a2e"))
-	# terra: manchas e pedrinhas
-	for i in 26:
-		var px := MX - 80 + _h(i * 3.1) * 160.0
-		var hh := _hill_h(px)
-		if hh < 12.0: continue
-		var py := GY - 4 - _h(i * 7.7 + 3) * (hh - 16.0)
-		R(px, py, 4 + _h(i) * 4, 3, Color("8a6a44") if i % 3 else Color("4f3620"))
-	for i in 5:  # veios de minério
-		var px := MX - 60 + _h(i * 5.3 + 1) * 120.0
-		var hh := _hill_h(px)
-		R(px, GY - 8 - _h(i * 2.9) * (hh - 22.0), 5, 4, Color("b8c0cc"))
-	# grama no topo
-	var g := PackedVector2Array()
-	for p in top: g.append(p + Vector2(0, 3))
-	draw_polyline(g, Color("3f8a3a"), 9.0)
-	draw_polyline(top, Color("64b04a"), 3.0)
-	for i in 14:  # tufos
-		var px := MX - 76 + i * 11.5
-		var hh := _hill_h(px)
-		if hh > 8.0: R(px, GY - hh - 6, 2, 4, Color("64b04a"))
+func _roof_y(px: float) -> float:  # altura do topo gramado do sprite em px
+	var u := (px - MX) / 60.0
+	return MINE_Y0 + 12.0 + u * u * 10.0
 
 
 func _mine() -> void:
 	var l: int = game.lv[0]
 	var st: int = game.stage_of(l)
-	_hill()
-	if l < 1:  # morro de terra: clique para minerar
-		var hp := Vector2(MX + 24, GY - _hill_h(MX + 24))
-		var swing := -0.9 + sin(hit / 0.25 * PI) * 1.1 if hit > 0.0 else -0.9
-		draw_set_transform_matrix(base * Transform2D(swing, hp))
-		_line(Vector2(0, 0), Vector2(0, -34), Color("8a5a2a"), 4.0)  # cabo da picareta
-		_line(Vector2(-13, -34), Vector2(13, -34), Color("aab0bb"), 5.0)
-		draw_set_transform_matrix(base)
-		_txt("Clique no morro para minerar", Vector2(MX, GY + 18), 11, Color("dddddd"))
+	if mine_tex == null: mine_tex = load("res://art/mina.png")
+	# a entrada "afunda" um pouco quando você clica
+	var squash: float = sin(hit / 0.25 * PI) * 4.0 if hit > 0.0 else 0.0
+	draw_texture_rect(mine_tex, Rect2(MINE_X0, MINE_Y0 + squash, 176, 176 - squash), false)
+	# brilho da lanterna ao lado da porta
+	var lp := Vector2(MINE_X0 + 168 * MINE_S, MINE_Y0 + 150 * MINE_S + squash)
+	var fl := 0.16 + 0.06 * sin(t * 7.0) + 0.03 * sin(t * 13.0)
+	draw_circle(lp, 16.0, Color(1.0, 0.75, 0.3, fl))
+	draw_circle(lp, 8.0, Color(1.0, 0.85, 0.4, fl * 1.4))
+	if l < 1:
+		_txt("Clique na mina para minerar", Vector2(MX, GY + 18), 11, Color("dddddd"))
 		return
+	# brocas automáticas em cima do morro: a ponta desce na terra/pedra e sobe de novo
 	var cols := [Color("e5b23a"), Color("e07a2a"), Color("7a8fa8"), Color("d4a72c")]
 	var body_c: Color = cols[clampi(st, 0, 3)]
 	var n := 1 + st
 	for i in n:
-		var px: float = MX if n == 1 else MX - 54.0 + 108.0 * i / (n - 1)
-		var ys: float = GY - _hill_h(px)
+		var px: float = MX if n == 1 else MX - 50.0 + 100.0 * i / (n - 1)
+		var ys: float = _roof_y(px)
 		var mh := 100.0 + st * 10
 		var ph: float = anim[0] * 2.4 + i * 1.3
 		var d: float = (1.0 - cos(ph)) / 2.0
-		var cy: float = lerpf(ys - mh + 8, ys - 26, d)
+		var cy: float = lerpf(ys - mh + 8, ys - 42, d)
 		var ls := 60.0
 		var tip: float = cy + 18 + ls
-		# estrutura (trilhos) e topo
 		_line(Vector2(px - 8, ys), Vector2(px - 8, ys - mh), Color("666a74"), 3.0)
 		_line(Vector2(px + 8, ys), Vector2(px + 8, ys - mh), Color("666a74"), 3.0)
 		_line(Vector2(px - 8, ys - mh * 0.5), Vector2(px + 8, ys - mh * 0.5), Color("666a74"), 2.0)
 		R(px - 13, ys - mh - 6, 26, 6, body_c)
-		_line(Vector2(px, ys - mh), Vector2(px, cy), Color("333333"), 1.5)  # cabo
-		# buraco no chão, eixo e broca (só a ponta entra na terra)
-		R(px - 10, ys - 1, 20, 5, Color("2a1c10"))
+		_line(Vector2(px, ys - mh), Vector2(px, cy), Color("333333"), 1.5)
+		R(px - 10, ys - 2, 20, 5, Color("2a1c10"))  # buraco no topo gramado
 		R(px - 3, cy + 18, 6, ls, Color("9aa0ac"))
 		var bt := tip - 26.0
 		_tri(Vector2(px - 8, bt), Vector2(px + 8, bt), Vector2(px, tip), Color("c8ccd6"))
@@ -287,10 +264,8 @@ func _mine() -> void:
 		R(px - 11, cy, 22, 18, body_c); R(px - 11, cy, 22, 4, Color(1, 1, 1, 0.25))
 		R(px - 4, cy + 7, 8, 6, Color("222222"))
 		if tip > ys and game.run[0] > 0.0 and randf() < 0.3:
-			parts.append({"p": Vector2(px + randf_range(-7, 7), ys), "v": Vector2(randf_range(-2, 2), randf_range(-4, -1.5)), "l": 0.6, "c": Color("6b4a2e")})
-	if st >= 3 and sin(t * 4) > 0: R(MX - 3, GY - _hill_h(MX) - 100 - st * 10 - 16, 6, 6, Color("ff3333"))
-	# caçamba na saída da esteira
-	R(MX + 78, GY - 26, 22, 26, Color("555560")); R(MX + 76, GY - 30, 26, 5, Color("777785"))
+			parts.append({"p": Vector2(px + randf_range(-7, 7), ys), "v": Vector2(randf_range(-2, 2), randf_range(-4, -1.5)), "l": 0.6, "c": Color("4f7a3a") if randf() < 0.5 else Color("6b4a2e")})
+	if st >= 3 and sin(t * 4) > 0: R(MX - 3, MINE_Y0 + 12 - 100 - st * 10 - 16, 6, 6, Color("ff3333"))
 	_txt("Mina · Nv %d" % l, Vector2(MX, GY + 18), 11, Color("dddddd"))
 
 
