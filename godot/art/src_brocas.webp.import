@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bmpugs8n7nqae"
-path="res://.godot/imported/mina.png-931fa4b9227d0a51360d3205283778f0.ctex"
+uid="uid://vjrrun7nj8ou"
+path="res://.godot/imported/src_brocas.webp-15b0a8dab5569c0c0a7a663d3a9c421a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/mina.png"
-dest_files=["res://.godot/imported/mina.png-931fa4b9227d0a51360d3205283778f0.ctex"]
+source_file="res://art/src_brocas.webp"
+dest_files=["res://.godot/imported/src_brocas.webp-15b0a8dab5569c0c0a7a663d3a9c421a.ctex"]
 
 [params]
 

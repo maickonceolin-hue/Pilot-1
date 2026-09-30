@@ -5,9 +5,13 @@ extends Control
 const W := 960.0
 const H := 540.0
 const GY := 470.0
-const MX := 100.0
-const AX := 840.0
-const TX := 520.0
+# posições horizontais: a mina fica no canto esquerdo, a torre no meio e a montagem no canto direito
+# (recalculadas a cada quadro conforme a largura visível da janela)
+var ox := 0.0      # x da mina (borda esquerda visível)
+var TX := 600.0    # centro da torre
+var AX := 870.0    # centro da montagem do foguete
+var vx0 := 0.0     # limites visíveis em coordenadas lógicas
+var vx1 := W
 const FH := 38.0
 const COL := ["", "8a4a30", "6a7480", "4a6a8a", "587a5a", "5a8a8f", "7a6a9a", "8a6a3a", "2f6a4a", "a04a4a", "7a5a3a", "4a5a8a"]
 const TR := ["", "5a2a1a", "3a4450", "2a3a4a", "34503a", "2a4a4f", "4a3a6a", "4a3a1a", "1a3a2a", "6a2a2a", "4a3018", "2a3a5a"]
@@ -28,14 +32,18 @@ var base := Transform2D.IDENTITY
 var sc := 1.0
 var origin := Vector2.ZERO
 var font: Font
+var fundo_tex: Texture2D
+var broca_tex: Array = []
 
 
 func _ready() -> void:
 	clip_contents = true
 	font = ThemeDB.fallback_font
+	fundo_tex = load("res://art/fundo.png")
+	for i in 4: broca_tex.append(load("res://art/broca%d.png" % (i + 1)))
 	reset_fx()
 	for i in 110:
-		stars.append(Vector3(_h(i) * W, _h(i + 99) * GY, _h(i + 7) * 1.6 + 0.4))
+		stars.append(Vector3(_h(i) * W, _h(i + 99) * (GY - 120), _h(i + 7) * 1.6 + 0.4))
 
 
 func reset_fx() -> void:
@@ -44,6 +52,16 @@ func reset_fx() -> void:
 		anim.append(0.0); flash.append(0.0); last_st.append(game.stage_of(game.lv[f]) if game else -1)
 	launched = false
 	pops = []; parts = []; smoke = []
+
+
+func _layout() -> void:
+	sc = minf(size.x / W, size.y / H)
+	origin = (size - Vector2(W, H) * sc) / 2.0
+	vx0 = -origin.x / sc
+	vx1 = (size.x - origin.x) / sc
+	ox = vx0
+	TX = maxf(600.0, (vx0 + vx1) / 2.0 + 30.0)
+	AX = maxf(TX + 270.0, vx1 - 100.0)
 
 
 func _h(n: float) -> float:
@@ -59,9 +77,10 @@ func _fl(f: int) -> Dictionary:
 
 func _gui_input(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT): return
+	_layout()
 	var p: Vector2 = (e.position - origin) / sc
 	var f := -1
-	if p.x < 215: f = 0
+	if p.x < ox + 340 and p.y > 230: f = 0
 	elif p.x > AX - 75: f = game.ASM
 	else:
 		for k in range(1, game.ASM):
@@ -76,7 +95,7 @@ func _gui_input(e: InputEvent) -> void:
 	if f == 0:
 		hit = 0.25
 		for i in 8:
-			parts.append({"p": Vector2(MX + randf_range(-20, 20), GY - 6), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1.5)), "l": 1.0, "c": Color("7a7a82") if i % 2 == 0 else Color("6b4a2e")})
+			parts.append({"p": Vector2(ox + 200 + randf_range(-30, 30), GY + 40), "v": Vector2(randf_range(-3, 3), randf_range(-5, -1.5)), "l": 1.0, "c": Color("7a7a82") if i % 2 == 0 else Color("6b4a2e")})
 
 
 func _process(dt: float) -> void:
@@ -155,12 +174,11 @@ func _chimney(px: float, top: float) -> void:
 # ---------- cena ----------
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
-	sc = minf(size.x / W, size.y / H)
-	origin = (size - Vector2(W, H) * sc) / 2.0
+	_layout()
 	base = Transform2D.IDENTITY.scaled(Vector2(sc, sc))
 	base.origin = origin + Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) * sc
 	draw_set_transform_matrix(base)
-	_sky(game.era())
+	_background()
 	_mine()
 	_belts()
 	for f in range(game.ASM - 1, 0, -1): _floor(f)
@@ -185,95 +203,145 @@ func _draw() -> void:
 		var c: Color = p.c
 		c.a = maxf(0.0, p.l)
 		R(p.p.x, p.p.y, 3, 3, c)
+	_night_overlay()
 	for p in pops:
 		var col := Color(1, 0.54, 0.54, 1.0 - p.t) if p.v == "sem material" else Color(1, 0.71, 0.28, 1.0 - p.t)
 		_txt(p.v, p.p + Vector2(0, -p.t * 50.0), 18, col)
 
 
-func _sky(e: int) -> void:
-	var tops := [[70, 110, 160], [60, 80, 120], [45, 55, 90], [30, 35, 65], [5, 5, 20]]
-	var bots := [[190, 205, 215], [170, 170, 180], [150, 140, 140], [120, 100, 90], [25, 20, 50]]
-	var top := Color8(tops[e][0], tops[e][1], tops[e][2])
-	var bot := Color8(bots[e][0], bots[e][1], bots[e][2])
-	var n := 30
+# ---------- cenário com ciclo de dia e noite ----------
+const BG_Y0 := GY - 415.0   # a linha do chão da imagem de fundo (y=415) fica em GY
+# [hora, cor do topo do céu, cor do horizonte, tom aplicado ao chão]
+const SKY_KEYS := [
+	[0.0, [6, 8, 28], [18, 22, 60], [0.30, 0.36, 0.60]],
+	[5.0, [12, 14, 45], [40, 36, 80], [0.32, 0.38, 0.62]],
+	[6.5, [74, 100, 170], [255, 170, 110], [1.0, 0.80, 0.68]],
+	[8.0, [60, 140, 225], [150, 212, 252], [1.0, 1.0, 1.0]],
+	[16.5, [60, 140, 225], [170, 212, 250], [1.0, 1.0, 1.0]],
+	[18.0, [70, 90, 170], [255, 150, 90], [1.0, 0.78, 0.62]],
+	[19.5, [25, 25, 70], [120, 60, 90], [0.50, 0.45, 0.65]],
+	[21.0, [8, 10, 32], [20, 24, 62], [0.30, 0.36, 0.60]],
+	[24.0, [6, 8, 28], [18, 22, 60], [0.30, 0.36, 0.60]],
+]
+
+
+func _tod() -> float:  # hora do dia (0..24): o jogo começa às 6h (nascer do sol)
+	return fmod(6.0 + 24.0 * fmod(game.play, game.DAY_SECS) / game.DAY_SECS, 24.0)
+
+
+func _sky_at(hour: float) -> Array:  # [topo, horizonte, tom do chão]
+	for i in SKY_KEYS.size() - 1:
+		var k0 = SKY_KEYS[i]
+		var k1 = SKY_KEYS[i + 1]
+		if hour >= k0[0] and hour <= k1[0]:
+			var u: float = (hour - k0[0]) / (k1[0] - k0[0])
+			var top := Color8(k0[1][0], k0[1][1], k0[1][2]).lerp(Color8(k1[1][0], k1[1][1], k1[1][2]), u)
+			var bot := Color8(k0[2][0], k0[2][1], k0[2][2]).lerp(Color8(k1[2][0], k1[2][1], k1[2][2]), u)
+			var tint := Color(k0[3][0], k0[3][1], k0[3][2]).lerp(Color(k1[3][0], k1[3][1], k1[3][2]), u)
+			return [top, bot, tint]
+	return [Color.BLACK, Color.BLACK, Color.WHITE]
+
+
+func _light() -> float:  # 0 = noite, 1 = dia
+	var h := _tod()
+	if h < 6.0 or h > 18.0: return 0.0
+	return clampf(sin((h - 6.0) / 12.0 * PI) * 2.4, 0.0, 1.0)
+
+
+func _background() -> void:
+	var hour := _tod()
+	var cols := _sky_at(hour)
+	var top: Color = cols[0]
+	var bot: Color = cols[1]
+	var n := 40
+	var sky_h := GY + 10.0
 	for i in n:
-		R(0, GY * i / n, W, GY / n + 1, top.lerp(bot, float(i) / n))
-	if e >= 3:
-		for s in stars: R(s.x, s.y, s.z, s.z, Color(1, 1, 1, 0.4 if e == 3 else 1.0))
-	if e == 4:
-		draw_circle(Vector2(830, 110), 50, Color("b05a3a"))
-		draw_circle(Vector2(818, 98), 38, Color("e8875a"))
-	if e < 3:
-		for i in 4:
-			var cx := fmod(i * 260.0 + t * 8.0, W + 200.0) - 100.0
-			var c := Color(1, 1, 1, 0.5)
-			R(cx, 50 + i * 26, 90, 16, c); R(cx + 15, 42 + i * 26, 50, 14, c)
-	for i in 32:
-		var h := 30.0 + _h(i + 50) * 90.0
-		R(i * 30, GY - h, 24, h, Color(0, 0, 0, 0.16))
-	R(0, GY, W, H - GY, Color("2b2a2a")); R(0, GY, W, 6, Color("3a3836"))
-	for i in range(0, int(W), 48): R(i, GY + 30, 26, 3, Color(1, 1, 1, 0.07))
+		R(vx0 - 4, -40 + (sky_h + 40) * i / n, vx1 - vx0 + 8, (sky_h + 40) / n + 1, top.lerp(bot, float(i) / n))
+	var light := _light()
+	# estrelas (só de noite)
+	if light < 0.95:
+		for st in stars:
+			var tw := 0.6 + 0.4 * sin(t * 2.0 + st.x)
+			R(st.x, st.y, st.z, st.z, Color(1, 1, 1, (1.0 - light) * tw))
+	# sol e lua cruzando o céu
+	if hour >= 5.5 and hour <= 18.5:
+		var u := (hour - 6.0) / 12.0
+		var sp := Vector2(lerpf(60, 900, u), 300.0 - sin(clampf(u, 0, 1) * PI) * 230.0)
+		draw_circle(sp, 34, Color(1, 0.9, 0.4, 0.12)); draw_circle(sp, 27, Color(1, 0.9, 0.4, 0.22))
+		draw_circle(sp, 20, Color("ffe066")); draw_circle(sp, 15, Color("fff3a8"))
+	if hour >= 17.5 or hour <= 6.5:
+		var mh := hour if hour >= 17.5 else hour + 24.0
+		var um := (mh - 18.0) / 12.0
+		var mp := Vector2(lerpf(60, 900, um), 300.0 - sin(clampf(um, 0, 1) * PI) * 230.0)
+		draw_circle(mp, 22, Color(0.85, 0.9, 1.0, 0.12))
+		draw_circle(mp, 16, Color("e8ecf5"))
+		draw_circle(mp + Vector2(-5, -3), 3, Color("c2c8d8")); draw_circle(mp + Vector2(5, 4), 4, Color("c2c8d8")); draw_circle(mp + Vector2(2, -7), 2, Color("c2c8d8"))
+	# planeta no céu quando a indústria chega ao espaço
+	if game.era() >= 4 and light < 0.7:
+		draw_circle(Vector2(820, 130), 30, Color(0.69, 0.35, 0.23, 1.0 - light)); draw_circle(Vector2(812, 122), 22, Color(0.91, 0.53, 0.35, 1.0 - light))
+	# nuvens
+	var cc: Color = cols[2]
+	cc.a = 0.35 + 0.5 * light
+	for i in 6:
+		var cx := vx0 + fmod(i * 260.0 + t * 6.0, (vx1 - vx0) + 240.0) - 120.0
+		var cy := 60.0 + (i % 3) * 34.0 + _h(i + 4) * 20.0
+		R(cx, cy, 90, 12, cc); R(cx + 14, cy - 8, 50, 10, cc); R(cx + 34, cy - 14, 28, 8, cc)
+	# paisagem (sem céu): terra, grama, colina com a entrada da mina e o túnel
+	var tint: Color = cols[2]
+	draw_texture_rect(fundo_tex, Rect2(ox, BG_Y0, 2000, 667), false, tint)
+	if ox + 2000.0 < vx1:
+		draw_texture_rect_region(fundo_tex, Rect2(ox + 2000.0, BG_Y0, vx1 - ox - 2000.0 + 4, 667), Rect2(1998, 0, 2, 667), tint)
+	# chão abaixo da imagem (se a tela for mais alta que a paisagem)
+	if BG_Y0 + 667.0 < H + 40.0:
+		R(vx0 - 4, BG_Y0 + 666.0, vx1 - vx0 + 8, H, Color("4a2a18") * tint)
 
 
-# sprite da entrada da mina (256x256) desenhado em 176x176 com a base no chão
-const MINE_S := 176.0 / 256.0
-const MINE_X0 := MX - 88.0
-const MINE_Y0 := GY - 172.0
-var mine_tex: Texture2D
+func _night_overlay() -> void:
+	var dark := 1.0 - _light()
+	if dark <= 0.01: return
+	R(vx0 - 4, -40, vx1 - vx0 + 8, H + 80, Color(0.02, 0.04, 0.16, dark * 0.30))
+	# lanternas brilham mais de noite (por cima do escurecimento)
+	for lp in [Vector2(ox + 138, BG_Y0 + 372), Vector2(ox + 262, BG_Y0 + 382), Vector2(ox + 343, BG_Y0 + 450), Vector2(ox + 666, BG_Y0 + 452)]:
+		_glow(lp, 14.0, Color("ffb347"), (0.10 + 0.22 * dark) * (1.0 + 0.3 * sin(t * 7.0 + lp.x)))
 
 
-func _roof_y(px: float) -> float:  # altura do topo gramado do sprite em px
-	var u := (px - MX) / 60.0
-	return MINE_Y0 + 12.0 + u * u * 10.0
+# ---------- mina: entrada no morro (imagem de fundo) + broca que entra no túnel e volta ----------
+const BROCA_S := 0.38
 
 
 func _mine() -> void:
 	var l: int = game.lv[0]
-	var st: int = game.stage_of(l)
-	if mine_tex == null: mine_tex = load("res://art/mina.png")
-	# a entrada "afunda" um pouco quando você clica
-	var squash: float = sin(hit / 0.25 * PI) * 4.0 if hit > 0.0 else 0.0
-	draw_texture_rect(mine_tex, Rect2(MINE_X0, MINE_Y0 + squash, 176, 176 - squash), false)
-	# brilho da lanterna ao lado da porta
-	var lp := Vector2(MINE_X0 + 168 * MINE_S, MINE_Y0 + 150 * MINE_S + squash)
-	var fl := 0.16 + 0.06 * sin(t * 7.0) + 0.03 * sin(t * 13.0)
-	draw_circle(lp, 16.0, Color(1.0, 0.75, 0.3, fl))
-	draw_circle(lp, 8.0, Color(1.0, 0.85, 0.4, fl * 1.4))
 	if l < 1:
-		_txt("Clique na mina para minerar", Vector2(MX, GY + 18), 11, Color("dddddd"))
+		_plate("Clique na mina para minerar", Vector2(ox + 200, BG_Y0 + 105))
 		return
-	# brocas automáticas em cima do morro: a ponta desce na terra/pedra e sobe de novo
-	var cols := [Color("e5b23a"), Color("e07a2a"), Color("7a8fa8"), Color("d4a72c")]
-	var body_c: Color = cols[clampi(st, 0, 3)]
-	var n := 1 + st
-	for i in n:
-		var px: float = MX if n == 1 else MX - 50.0 + 100.0 * i / (n - 1)
-		var ys: float = _roof_y(px)
-		var mh := 100.0 + st * 10
-		var ph: float = anim[0] * 2.4 + i * 1.3
-		var d: float = (1.0 - cos(ph)) / 2.0
-		var cy: float = lerpf(ys - mh + 8, ys - 42, d)
-		var ls := 60.0
-		var tip: float = cy + 18 + ls
-		_line(Vector2(px - 8, ys), Vector2(px - 8, ys - mh), Color("666a74"), 3.0)
-		_line(Vector2(px + 8, ys), Vector2(px + 8, ys - mh), Color("666a74"), 3.0)
-		_line(Vector2(px - 8, ys - mh * 0.5), Vector2(px + 8, ys - mh * 0.5), Color("666a74"), 2.0)
-		R(px - 13, ys - mh - 6, 26, 6, body_c)
-		_line(Vector2(px, ys - mh), Vector2(px, cy), Color("333333"), 1.5)
-		R(px - 10, ys - 2, 20, 5, Color("2a1c10"))  # buraco no topo gramado
-		R(px - 3, cy + 18, 6, ls, Color("9aa0ac"))
-		var bt := tip - 26.0
-		_tri(Vector2(px - 8, bt), Vector2(px + 8, bt), Vector2(px, tip), Color("c8ccd6"))
-		for k in 4:  # espiral da broca girando
-			var yy: float = bt + fmod(k * 6.5 + anim[0] * 60.0, 26.0)
-			var w: float = 16.0 * (1.0 - (yy - bt) / 26.0)
-			R(px - w / 2, yy, w, 2, Color("6a707c"))
-		R(px - 11, cy, 22, 18, body_c); R(px - 11, cy, 22, 4, Color(1, 1, 1, 0.25))
-		R(px - 4, cy + 7, 8, 6, Color("222222"))
-		if tip > ys and game.run[0] > 0.0 and randf() < 0.3:
-			parts.append({"p": Vector2(px + randf_range(-7, 7), ys), "v": Vector2(randf_range(-2, 2), randf_range(-4, -1.5)), "l": 0.6, "c": Color("4f7a3a") if randf() < 0.5 else Color("6b4a2e")})
-	if st >= 3 and sin(t * 4) > 0: R(MX - 3, MINE_Y0 + 12 - 100 - st * 10 - 16, 6, 6, Color("ff3333"))
-	_txt("Mina · Nv %d" % l, Vector2(MX, GY + 18), 11, Color("dddddd"))
+	_plate("Mina · Nv %d" % l, Vector2(ox + 200, BG_Y0 + 105))
+	var st: int = game.stage_of(l)
+	var tex: Texture2D = broca_tex[clampi(st, 0, 3)]
+	var w := tex.get_width() * BROCA_S
+	var h := tex.get_height() * BROCA_S
+	var rail_y := BG_Y0 + 478.0
+	var xl := ox + 232.0                                    # parada, perto da entrada
+	var xr: float = ox + [520.0, 620.0, 740.0, 870.0][clampi(st, 0, 3)] - w   # quanto mais evoluída, mais fundo vai
+	var ph: float = fmod(anim[0], 10.0)
+	var x := xl
+	var drilling := false
+	if ph < 4.0: x = lerpf(xl, xr, smoothstep(0.0, 1.0, ph / 4.0))        # entra no túnel
+	elif ph < 6.0:
+		x = xr; drilling = true                                              # perfura no fundo
+	else: x = lerpf(xr, xl, smoothstep(0.0, 1.0, (ph - 6.0) / 4.0))        # volta
+	var jit := randf_range(-0.8, 0.8) if drilling else 0.0
+	draw_texture_rect(tex, Rect2(x + jit, rail_y - h + jit, w, h), false, Color.WHITE)
+	if drilling:
+		var tip := Vector2(x + w, rail_y - h * 0.5)
+		_glow(tip, 7.0, Color("ffb347"), 0.5)
+		if randf() < 0.6:
+			parts.append({"p": tip, "v": Vector2(randf_range(0.5, 3.0), randf_range(-3, 1)), "l": 0.5, "c": Color("ffb347") if randf() < 0.5 else Color("8a6a44")})
+
+
+func _plate(text: String, p: Vector2) -> void:
+	var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+	R(p.x - sz.x / 2 - 8, p.y - 13, sz.x + 16, 20, Color(0.02, 0.05, 0.09, 0.75))
+	_txt(text, p, 12, Color("e8eaf0"))
 
 
 # ---------- andares futuristas (cortes laterais, como a referência, mas em aço + neon) ----------
@@ -433,12 +501,6 @@ func _floor(f: int) -> void:
 
 
 func _belts() -> void:
-	var tl := TX - 150
-	if game.lv[1] >= 1:
-		R(190, GY - 10, tl - 190, 6, Color("333333"))
-		var on: bool = game.run[0] > 0.0
-		for m in 7:
-			R(190 + fmod((t * 35.0 if on else 0.0) + m * (tl - 190) / 7.0, tl - 190), GY - 16, 6, 6, Color("9a8f80"))
 	var top := 0
 	for f in range(1, game.ASM):
 		if game.lv[f] >= 1: top = f
@@ -455,8 +517,9 @@ func _belts() -> void:
 		var v := GY - 10 - y0
 		R(rx, y0, 4, v, Color("333333")); R(rx, GY - 10, ax - rx, 6, Color("333333"))
 		var length := v + (ax - rx)
-		for m in 10:
-			var d := fmod((t * 35.0 if game.run[game.ASM] > 0.0 else 0.0) + m * length / 10.0, length)
+		var nd := int(length / 38.0)
+		for m in nd:
+			var d := fmod((t * 35.0 if game.run[game.ASM] > 0.0 else 0.0) + m * length / nd, length)
 			if d < v: R(rx - 1, y0 + d, 5, 5, Color("c8ccd6"))
 			else: R(rx + d - v, GY - 16, 5, 5, Color("c8ccd6"))
 

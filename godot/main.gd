@@ -36,7 +36,7 @@ const F := [
 const NF := 13
 const ASM := 12
 const REQ := {"casco": 10, "tanque": 8, "motor": 6, "avionica": 4, "aleta": 8, "escudo": 6, "cabine": 3}
-const DAY_SECS := 20.0  # segundos de jogo por dia
+const DAY_SECS := 60.0  # segundos de jogo por dia (um ciclo completo de dia e noite)
 const COST_K := 60.0
 const UP_K := 3.0     # escala do custo das melhorias   # escala global de custos (ajuste fino de equilíbrio)
 const GROW := 1.15
@@ -397,6 +397,11 @@ func bottleneck() -> int:
 	return -1
 
 
+func clock() -> String:  # relógio do jogo: o dia começa às 06:00
+	var h: float = fmod(6.0 + 24.0 * fmod(play, DAY_SECS) / DAY_SECS, 24.0)
+	return "%02d:%02d" % [int(h), int((h - floor(h)) * 60.0)]
+
+
 func day() -> int:
 	return int(play / DAY_SECS) + 1
 
@@ -700,7 +705,7 @@ func rate_text(f: int) -> String:
 func refresh() -> void:
 	money_label.text = "$ " + fmt(money) + "  "
 	click_label.text = "Clique: +%s ciclos  " % fmt(click_pow())
-	day_label.text = "Dia %d  " % day()
+	day_label.text = "Dia %d · %s  " % [day(), clock()]
 	var bn := bottleneck()
 	if bn >= 0:
 		diag_label.text = "Gargalo: %s — as fábricas que dependem dele pedem %s/s e só recebem %s/s. Melhore quem produz esse item." % [ITEMS[bn].n, fmt(dem_r[bn]) if dem_r[bn] > 0.05 else "mais", fmt(cons_r[bn])]
