@@ -42,3 +42,81 @@ save("stage", mix([tone(0, 80, 50, .3, .8, decay=3)] + [tone(.09 * i, f, f, .3, 
 save("launch", mix([noise(0, 3.0, 500, 1.0, sweep=4, decay=.6), tone(0, 45, 90, 3.0, .6, decay=.8), noise(0, .4, 4000, .3, decay=3)], 3.0))
 save("win", mix([tone(.15 * i, f, f, .5, .4) for i, f in enumerate([523, 659, 784, 1047, 784, 1047, 1319])] + [tone(1.05, 1047, 1047, 1.0, .35), tone(1.05, 1319, 1319, 1.0, .35), tone(1.05, 1568, 1568, 1.0, .35)], 2.2))
 print("ok")
+
+# ---- novos sons: missões, alertas, trovão, música e ambiente ----
+save("quest", mix([tone(0, 784, 784, .12, .45), tone(.1, 988, 988, .12, .45), tone(.2, 1319, 1319, .35, .45), tone(.2, 1976, 1976, .35, .15)], .6))
+save("alert", mix([tone(0, 880, 880, .16, .5, wave="sq"), tone(.2, 660, 660, .16, .5, wave="sq"), tone(.4, 880, 880, .16, .5, wave="sq"), tone(.6, 660, 660, .2, .5, wave="sq")], .85))
+save("thunder", mix([noise(0, 2.2, 260, 1.0, sweep=-0.6, decay=1.2), noise(0.05, .3, 2500, .5, decay=3), tone(0, 55, 35, 2.0, .6, decay=1.0)], 2.3))
+
+def loopbuf(dur): return [0.0] * int(SR * dur)
+
+def add_note(buf, at, dur, f, vol, attack=.5, shape="sin", harm=(1.0,)):
+    n = int(dur * SR); s0 = int(at * SR)
+    for i in range(n):
+        k = i / n
+        env = math.sin(math.pi * k) ** attack if attack else (1 - k) ** 2
+        t = i / SR
+        v = 0.0
+        for h, a in enumerate(harm, 1):
+            v += a * math.sin(2 * math.pi * f * h * t)
+        buf[(s0 + i) % len(buf)] += v * env * vol
+
+# música: pad + arpejo suave em Lá menor (Am - F - C - G), 32 s, em loop
+mus_len = 32.0
+mb = loopbuf(mus_len)
+chords = [(220.0, [261.63, 329.63, 440.0]), (174.61, [261.63, 349.23, 440.0]), (130.81, [261.63, 329.63, 392.0]), (196.0, [246.94, 293.66, 392.0])]
+for ci, (root, notes) in enumerate(chords):
+    at = ci * 8.0
+    add_note(mb, at, 8.4, root / 2, .22, .6, harm=(1.0, .3))
+    for nf in notes:
+        add_note(mb, at, 8.4, nf, .07, .5, harm=(1.0, .25, .1))
+    for k in range(16):  # arpejo a cada 0.5 s
+        nf = notes[k % 3] * (2 if k % 4 < 2 else 1) * (1 if (k // 3) % 2 == 0 else 2)
+        add_note(mb, at + k * .5, 1.4, nf, .05, 0, harm=(1.0, .3))
+peak = max(abs(v) for v in mb)
+save("music", [v / peak * .8 for v in mb])
+
+def lowpass(buf, a):
+    out = []; y = 0.0
+    for v in buf:
+        y += a * (v - y); out.append(y)
+    return out
+
+def loopfade(buf, fade):  # emenda suave do fim com o começo
+    n = len(buf); f = int(fade * SR)
+    for i in range(f):
+        k = i / f
+        buf[i] = buf[i] * k + buf[n - f + i] * (1 - k)
+    return buf[:n - f]
+
+# vento: ruído filtrado com ondulação lenta
+wl = 10.0
+wind = [random.uniform(-1, 1) for _ in range(int(SR * (wl + 1)))]
+wind = lowpass(wind, .04)
+wind = [v * (0.6 + 0.4 * math.sin(2 * math.pi * i / SR / 5.0)) for i, v in enumerate(wind)]
+wind = loopfade(wind, 1.0)
+pk = max(abs(v) for v in wind); save("amb_wind", [v / pk * .8 for v in wind])
+
+# noite: grilos (pulsos agudos)
+nl = 8.0
+night = loopbuf(nl + 1)
+for c in range(6):
+    base = 4200 + c * 230; off = random.uniform(0, nl)
+    for burst in range(int(nl * 2.2)):
+        t0 = off + burst * 0.45
+        for p in range(3):
+            tt = t0 + p * .045
+            n = int(.03 * SR); s0 = int(tt * SR)
+            for i in range(n):
+                if s0 + i < len(night):
+                    night[s0 + i] += math.sin(2 * math.pi * base * i / SR) * math.sin(math.pi * i / n) * .12
+night = loopfade(night, 1.0)
+pk = max(abs(v) for v in night); save("amb_night", [v / pk * .8 for v in night])
+
+# chuva: ruído claro constante
+rl = 6.0
+rain = [random.uniform(-1, 1) for _ in range(int(SR * (rl + .5)))]
+rain = [v - 0.6 * p for v, p in zip(rain, [0.0] + rain[:-1])]  # realça agudos
+rain = loopfade(rain, .5)
+pk = max(abs(v) for v in rain); save("amb_rain", [v / pk * .7 for v in rain])
+print("ok2")

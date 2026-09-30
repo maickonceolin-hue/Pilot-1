@@ -8,6 +8,7 @@ func _init() -> void:
 	_fundo()
 	_brocas()
 	_itens()
+	_foguete()
 	quit()
 
 
@@ -111,3 +112,35 @@ func _itens() -> void:
 		out.resize(int(out.get_width() * s), int(out.get_height() * s), Image.INTERPOLATE_LANCZOS)
 		out.save_png("res://art/item_%s.png" % id)
 		print("item ", id, " ", out.get_size())
+
+
+func _foguete() -> void:  # sprite do foguete pronto (recorta a marca d'água e o fundo xadrez)
+	var im := Image.load_from_file("res://art/src_item_foguete.webp")
+	im.convert(Image.FORMAT_RGBA8)
+	im = im.get_region(Rect2i(380, 130, 1200, 1660))
+	var w := im.get_width()
+	var h := im.get_height()
+	var seen := PackedByteArray()
+	seen.resize(w * h)
+	var stack: Array = []
+	for x in w:
+		stack.append(Vector2i(x, 0)); stack.append(Vector2i(x, h - 1))
+	for y in h:
+		stack.append(Vector2i(0, y)); stack.append(Vector2i(w - 1, y))
+	while not stack.is_empty():
+		var p: Vector2i = stack.pop_back()
+		if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h: continue
+		var k := p.y * w + p.x
+		if seen[k] == 1: continue
+		var c := im.get_pixelv(p)
+		var mx := maxf(c.r, maxf(c.g, c.b)) * 255.0
+		var mn := minf(c.r, minf(c.g, c.b)) * 255.0
+		if not ((c.r + c.g + c.b) / 3.0 * 255.0 > 200.0 and mx - mn < 50.0): continue
+		seen[k] = 1
+		im.set_pixelv(p, Color(0, 0, 0, 0))
+		stack.append(p + Vector2i(1, 0)); stack.append(p + Vector2i(-1, 0)); stack.append(p + Vector2i(0, 1)); stack.append(p + Vector2i(0, -1))
+	var out := im.get_region(im.get_used_rect())
+	var s := 320.0 / out.get_height()
+	out.resize(int(out.get_width() * s), 320, Image.INTERPOLATE_NEAREST)
+	out.save_png("res://art/foguete.png")
+	print("foguete ", out.get_size())
