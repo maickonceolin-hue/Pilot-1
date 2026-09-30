@@ -169,8 +169,15 @@ func _draw() -> void:
 		if game.run[f] > 0.0: any_run = true
 	if any_run:
 		var rt: float = GY - (game.ASM - 1) * FH
-		R(TX - 160, rt - 6, 320, 6, Color("333333"))
-		_chimney(TX - 130, rt - 6); _chimney(TX - 105, rt - 6)
+		R(TX - 160, rt - 6, 320, 6, Color("2b3340")); R(TX - 160, rt - 7, 320, 1, Color(0.35, 0.85, 1.0, 0.6))
+		for k in 2:  # antenas com luz de aviso
+			var ax: float = TX - 120 + k * 40
+			_line(Vector2(ax, rt - 6), Vector2(ax, rt - 38), Color("8a97ab"), 2.0)
+			if sin(t * 3 + k * 2) > 0: R(ax - 2, rt - 42, 4, 4, Color("ff4a4a"))
+		var dc := Vector2(TX + 100, rt - 12)  # radar girando
+		_line(dc + Vector2(0, 6), dc, Color("8a97ab"), 3.0)
+		_line(dc + Vector2(-12, 0).rotated(t * 1.5), dc + Vector2(12, 0).rotated(t * 1.5), Color("c8d4e4"), 3.0)
+		_puff(Vector2(TX - 60, rt - 8), 0.04)
 	_assembly()
 	for s in smoke:
 		draw_circle(s.p, s.r, Color(0.8, 0.8, 0.8, maxf(0.0, s.l) * 0.5))
@@ -269,52 +276,93 @@ func _mine() -> void:
 	_txt("Mina · Nv %d" % l, Vector2(MX, GY + 18), 11, Color("dddddd"))
 
 
-func _unit(f: int, px: float, ry: float, b: float, rh: float, a: float, j: int, on: bool) -> void:
+# ---------- andares futuristas (cortes laterais, como a referência, mas em aço + neon) ----------
+const ACC := ["", "ff8a3a", "5ab0ff", "9aa8ff", "5affd1", "3adfff", "ffd86b", "7a9cff", "5aff8a", "ff5a7a", "ff9a3a", "c78aff"]
+
+
+func _glow(p: Vector2, r: float, c: Color, a: float) -> void:
+	draw_circle(p, r, Color(c.r, c.g, c.b, a * 0.5))
+	draw_circle(p, r * 0.55, Color(c.r, c.g, c.b, a))
+
+
+func _unit(f: int, px: float, b: float, a: float, j: int, on: bool) -> void:  # b = chão da sala
+	var acc := Color(ACC[f])
 	match f:
-		1:
-			R(px - 13, b - 22, 26, 22, Color("4a2418"))
-			R(px - 9, b - 16, 18, 12, (Color("ff8a2a") if sin(a * 8 + j) > 0 else Color("ff6a1a")) if on else Color("555533"))
-			R(px - 5, b - 20, 10, 3, Color("222222"))
-		2:
+		1:  # forno de plasma
+			R(px - 12, b - 20, 24, 20, Color("2f2a2e")); R(px - 12, b - 20, 24, 3, Color("555a66"))
+			var fc := Color("ff8a2a") if (on and sin(a * 8 + j) > 0) else (Color("ff6a1a") if on else Color("553322"))
+			R(px - 8, b - 16, 16, 11, fc)
+			if on: _glow(Vector2(px, b - 10), 10, acc, 0.22)
+			R(px - 3, b - 24, 6, 4, Color("555a66"))
+		2:  # prensa hidráulica
 			var d := absf(sin(a * 3 + j)) * 8 if on else 0.0
-			R(px - 12, ry + 1, 24, 6, Color("aaaabb")); R(px - 9, ry + 7, 18, d, Color("888899"))
-			R(px - 12, b - 5, 24, 5, Color("333333")); R(px - 10, b - 7, 20, 2, Color("cfd8e2"))
-		3:
-			var d := absf(sin(a * 3 + j)) * 9 if on else 0.0
-			R(px - 9, ry + 1, 18, 9, Color("4a6a8a")); R(px - 3, ry + 10, 6, d, Color("aaaabb"))
-			for m in 3: _hex(Vector2(px - 9 + m * 9, b - 4), 3)
-		4:
-			_gear(Vector2(px, ry + rh / 2.0), 7.0 + (j % 2) * 3, a * 2 * (-1 if j % 2 == 1 else 1))
-		5:
-			R(px - 8, b - 21, 16, 21, Color("9fb0b8")); R(px - 8, b - 21, 4, 21, Color("cfe0e6"))
-			R(px - 8, b - 23, 16, 3, Color("6a7a82")); R(px - 8, b - 3, 16, 3, Color("6a7a82"))
-		6:
-			R(px - 15, b - 20, 30, 20, Color("9aa4b4"))
-			for m in 4:
-				R(px - 12 + m * 8, b - 17, 3, 3, Color("555566")); R(px - 12 + m * 8, b - 7, 3, 3, Color("555566"))
-			R(px - 15, b - 11, 30, 2, Color("6a7384"))
-		7:
-			R(px - 6, b - 24, 12, 16, Color("aaaabb"))
-			_tri(Vector2(px - 8, b - 8), Vector2(px + 8, b - 8), Vector2(px + 11, b - 1), Color("666666"))
-			_tri(Vector2(px - 8, b - 8), Vector2(px - 11, b - 1), Vector2(px + 11, b - 1), Color("666666"))
-			if on: R(px - 3, b - 1, 6, 3 + randf() * 3, Color("ffb547"))
-		9:  # aletas: barbatanas vermelhas
-			_tri(Vector2(px - 14, b), Vector2(px - 2, b), Vector2(px - 14, b - 20), Color("cc3333"))
-			_tri(Vector2(px + 14, b), Vector2(px + 2, b), Vector2(px + 14, b - 20), Color("cc3333"))
-			R(px - 1, b - 14, 2, 14, Color("aaaabb"))
-		10:  # escudo térmico: placa escura com brilho de calor
-			R(px - 15, b - 12, 30, 12, Color("3a3a40"))
-			R(px - 13, b - 10, 26, 3, Color("ff8a2a") if (on and sin(a * 5 + j) > 0) else Color("7a3a1a"))
-			R(px - 15, b - 16, 30, 4, Color("555560"))
-		11:  # cabine de comando: cápsula com janela
-			_tri(Vector2(px - 10, b - 8), Vector2(px + 10, b - 8), Vector2(px, b - 24), Color("dde2ea"))
-			R(px - 10, b - 8, 20, 8, Color("c8ccd6"))
-			draw_circle(Vector2(px, b - 5), 3.5, Color("7ac0ff") if on else Color("3a5a7a"))
-		8:
-			R(px - 15, b - 20, 30, 18, Color("1d6b3a"))
-			_line(Vector2(px - 12, b - 14), Vector2(px + 12, b - 14), Color("8fdc9f"), 1.0)
-			_line(Vector2(px - 12, b - 8), Vector2(px + 4, b - 8), Color("8fdc9f"), 1.0)
-			for m in 3: R(px - 11 + m * 9, b - 19, 4, 4, Color("ff5a5a") if (on and sin(a * 6 + m + j) > 0) else Color("5a2a2a"))
+			R(px - 13, b - 22, 3, 22, Color("4a5568")); R(px + 10, b - 22, 3, 22, Color("4a5568"))
+			R(px - 10, b - 22, 20, 4, Color("8fb8ff")); R(px - 2, b - 18, 4, 4 + d, Color("aab0bb"))
+			R(px - 9, b - 10 + d * 0.0, 18, 3, Color("cfd8e2")); R(px - 12, b - 3, 24, 3, Color("2f3a4a"))
+		3:  # braço robótico + parafusos
+			R(px - 11, b - 4, 22, 4, Color("2f3a4a"))
+			var pv := Vector2(px - 6, b - 6)
+			var a1 := -1.1 + sin(a * 2 + j) * 0.5
+			var el := pv + Vector2(cos(a1), sin(a1)) * 12
+			var a2 := a1 + 1.3 + sin(a * 3) * 0.3
+			var hd := el + Vector2(cos(a2), sin(a2)) * 10
+			_line(pv, el, acc, 3.0); _line(el, hd, Color("c8ccff"), 3.0)
+			draw_circle(pv, 3, Color("556"))
+			draw_circle(el, 2.5, Color("556"))
+			_hex(hd, 3)
+			for m in 2: _hex(Vector2(px + 4 + m * 6, b - 6), 2.5)
+		4:  # engrenagens com brilho ciano
+			if on: _glow(Vector2(px, b - 12), 13, acc, 0.12)
+			_gear(Vector2(px - 7, b - 12), 7, a * 2)
+			_gear(Vector2(px + 8, b - 12), 6, -a * 2 + 0.4)
+		5:  # tanque criogênico
+			R(px - 7, b - 22, 14, 22, Color("16313c"))
+			var lv: float = 12.0 + 4.0 * sin(a * 2 + j) if on else 12.0
+			R(px - 6, b - 1 - lv, 12, lv, Color(0.23, 0.87, 1.0, 0.8))
+			R(px - 6, b - 21, 2, 18, Color(1, 1, 1, 0.25))
+			R(px - 8, b - 24, 16, 3, Color("6a7a82")); R(px - 8, b - 2, 16, 2, Color("6a7a82"))
+		6:  # célula de soldagem do casco
+			R(px - 14, b - 14, 28, 6, Color("9aa4b4")); R(px - 14, b - 8, 28, 3, Color("6a7384"))
+			for m in 4: R(px - 12 + m * 8, b - 12, 2, 2, Color("556"))
+			var wx: float = px + sin(a * 3 + j) * 10 if on else px
+			_line(Vector2(px, b - 23), Vector2(wx, b - 15), Color("c8ccd6"), 2.0)
+			if on:
+				_glow(Vector2(wx, b - 14), 4, acc, 0.8)
+				if randf() < 0.25: parts.append({"p": Vector2(wx, b - 14), "v": Vector2(randf_range(-2, 2), randf_range(-3, -1)), "l": 0.4, "c": Color("ffd86b")})
+		7:  # bancada de teste do motor (chama de plasma)
+			R(px - 5, b - 23, 10, 10, Color("8a94a8"))
+			_tri(Vector2(px - 7, b - 13), Vector2(px + 7, b - 13), Vector2(px + 10, b - 4), Color("555a66"))
+			_tri(Vector2(px - 7, b - 13), Vector2(px - 10, b - 4), Vector2(px + 10, b - 4), Color("555a66"))
+			if on:
+				R(px - 3, b - 4, 6, 4 + randf() * 4, Color("7ab0ff")); _glow(Vector2(px, b - 2), 9, acc, 0.25)
+		8:  # rack de servidores + chip holográfico
+			R(px - 10, b - 22, 20, 22, Color("1d2733")); R(px - 10, b - 22, 20, 2, Color("3a4556"))
+			for m in 3:
+				for k in 2:
+					var blink: bool = on and sin(a * 6 + m * 2 + k + j) > 0
+					R(px - 7 + k * 8, b - 18 + m * 6, 4, 3, Color("5aff8a") if blink else Color("1f3a2a"))
+			var ch := Vector2(px + 15, b - 13 + sin(a * 2) * 2)
+			var ang := a * 2.0
+			var pts := PackedVector2Array([ch + Vector2(0, -5).rotated(ang), ch + Vector2(5, 0).rotated(ang), ch + Vector2(0, 5).rotated(ang), ch + Vector2(-5, 0).rotated(ang)])
+			draw_colored_polygon(pts, Color(acc.r, acc.g, acc.b, 0.6 if on else 0.2))
+		9:  # cortador a laser de aletas
+			R(px - 15, b - 4, 30, 4, Color("2f3a4a"))
+			_tri(Vector2(px - 8, b - 4), Vector2(px + 8, b - 4), Vector2(px - 8, b - 16), Color("d04a5a"))
+			R(px - 15, b - 21, 30, 3, Color("4a5568"))
+			var lx: float = px - 12 + ((sin(a * 2 + j) + 1) / 2) * 24 if on else px
+			R(lx - 2, b - 20, 4, 4, Color("ff5a7a"))
+			if on: _line(Vector2(lx, b - 16), Vector2(lx, b - 5), Color(1, 0.35, 0.45, 0.85), 1.0)
+		10:  # placa cerâmica de escudo térmico
+			R(px - 15, b - 13, 30, 11, Color("3a3a40")); R(px - 15, b - 15, 30, 3, Color("555560"))
+			var hc := Color("ff9a3a") if (on and sin(a * 5 + j) > 0) else Color("7a3a1a")
+			R(px - 13, b - 9, 26, 2, hc)
+			if on:
+				for m in 3: R(px - 10 + m * 9 + sin(a * 4 + m) * 2, b - 21 + (m % 2) * 2, 2, 5, Color(1, 0.6, 0.25, 0.25))
+		11:  # cápsula da cabine com domo de vidro
+			R(px - 10, b - 8, 20, 8, Color("b8c0cc"))
+			_tri(Vector2(px - 10, b - 8), Vector2(px + 10, b - 8), Vector2(px, b - 22), Color("dde2ea"))
+			draw_circle(Vector2(px, b - 6), 4.0, Color("7ac0ff") if on else Color("3a5a7a"))
+			R(px + 13, b - 18, 8, 10, Color(acc.r, acc.g, acc.b, 0.25 if on else 0.08))
 
 
 func _floor(f: int) -> void:
@@ -324,29 +372,61 @@ func _floor(f: int) -> void:
 	var w: float = g.w
 	var y: float = g.y
 	var x0: float = g.x0
+	var acc := Color(ACC[f])
 	if l < 1:
-		_dashed(x0, y, w, FH, Color(1, 1, 1, 0.22))
-		_txt("Andar %d · %s · bloqueado" % [f, game.F[f].short], Vector2(TX, y + FH / 2 + 4), 12, Color(1, 1, 1, 0.33))
+		_dashed(x0, y, w, FH, Color(0.35, 0.85, 1.0, 0.25))
+		_txt("Andar %d · %s · bloqueado" % [f, game.F[f].short], Vector2(TX, y + FH / 2 + 4), 12, Color(0.6, 0.9, 1.0, 0.4))
 		return
-	R(x0, y, w, FH, Color(COL[f])); R(x0 + 8, y + 6, w - 16, FH - 12, Color("161a22"))
-	R(x0 - 4, y + FH - 5, w + 8, 5, Color("d4a72c") if st >= 3 else Color(TR[f]))
-	if st >= 2:
-		draw_rect(Rect2(x0 + 8, y + 6, w - 16, FH - 12), Color("d4a72c") if st >= 3 else Color("c0c8d4"), false, 2.0)
-	var ry := y + 6
-	var rh := FH - 12
-	var b := ry + rh
-	var ax0 := x0 + 18
-	var ax1 := x0 + w - 116
-	var n := 1 + st
 	var on: bool = game.run[f] > 0.0
+	var gold := st >= 3
+	# moldura de aço com rebites
+	R(x0, y, w, FH, Color("222a36"))
+	R(x0, y, 10, FH, Color("3a4556")); R(x0 + w - 10, y, 10, FH, Color("3a4556"))
+	R(x0 + 2, y + 2, 2, FH - 4, Color(1, 1, 1, 0.12)); R(x0 + w - 8, y + 2, 2, FH - 4, Color(1, 1, 1, 0.12))
+	for k in 2:
+		R(x0 + 5, y + 10 + k * 14, 2, 2, Color("8a97ab")); R(x0 + w - 7, y + 10 + k * 14, 2, 2, Color("8a97ab"))
+	# interior escuro com painéis
+	var ix := x0 + 10
+	var iw := w - 20
+	var iy := y + 6
+	var ih := FH - 10
+	R(ix, iy, iw, ih, Color("0d1219"))
+	for k in range(0, int(iw), 26): R(ix + k, iy, 1, ih, Color(1, 1, 1, 0.04))
+	R(ix, iy + 1, iw, 3, Color("26313f"))  # tubulação no teto
+	# viga superior com fita de neon (pulsa quando produz)
+	R(x0, y, w, 6, Color("3a4556"))
+	var pulse: float = 0.55 + 0.3 * sin(t * 3.0 + f) if on else 0.22
+	R(x0 + 12, y + 3, w - 24, 2, Color("ffd86b") if gold else Color(acc.r, acc.g, acc.b, pulse))
+	# piso em grade
+	R(ix, y + FH - 5, iw, 4, Color("3a4556"))
+	for k in range(0, int(iw), 6): R(ix + k, y + FH - 4, 3, 1, Color("1a212c"))
+	# luminárias penduradas
+	for k in 3:
+		var lx := ix + iw * (k + 0.5) / 3.0
+		R(lx, iy + 3, 1, 4, Color("556070")); R(lx - 3, iy + 7, 7, 2, Color("c8d4e4"))
+		_glow(Vector2(lx, iy + 10), 9, acc, 0.14 if on else 0.05)
+	# elevador de vidro à direita (cabine sobe e desce)
+	var ex := x0 + w - 30
+	R(ex, iy, 14, ih, Color(0.3, 0.6, 0.8, 0.12))
+	draw_rect(Rect2(ex, iy, 14, ih), Color(0.5, 0.8, 1.0, 0.35), false, 1.0)
+	var cab: float = iy + (ih - 10) * (0.5 + 0.5 * sin(t * 1.2 + f * 1.7))
+	R(ex + 2, cab, 10, 8, Color(acc.r, acc.g, acc.b, 0.85)); R(ex + 2, cab, 10, 2, Color(1, 1, 1, 0.4))
+	# máquinas (mais unidades conforme a evolução)
+	var ax0 := x0 + 126
+	var ax1 := x0 + w - 42
+	var n := 1 + st
 	for j in n:
-		_unit(f, ax0 + (ax1 - ax0) * (j + 0.5) / n, ry, b, rh, anim[f], j, on)
-	if not on: R(x0 + 8, y + 6, w - 16, FH - 12, Color(0, 0, 0, 0.55))
+		_unit(f, ax0 + (ax1 - ax0) * (j + 0.5) / n, y + FH - 5, anim[f], j, on)
+	if st >= 2:
+		draw_rect(Rect2(x0 + 10, y + 6, w - 20, FH - 10), Color("ffd86b") if gold else Color(0.75, 0.8, 0.9, 0.5), false, 1.5)
+	if not on: R(ix, iy, iw, ih, Color(0, 0, 0, 0.5))
+	# placa do andar (nome, nível e eficiência)
 	var eff: float = clampf(game.fac_eff[f], 0.0, 1.0)
-	R(x0 + w - 108, y + 6, 100, 26, Color(0, 0, 0, 0.7))
-	_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + w - 58, y + 17), 11, Color.WHITE if on else Color("ff8a8a"))
-	R(x0 + w - 104, y + 24, 92, 4, Color(1, 1, 1, 0.15))
-	R(x0 + w - 104, y + 24, 92 * eff, 4, Color("5ad19a") if eff > 0.9 else (Color("ffd86b") if eff > 0.5 else Color("ff6b6b")))
+	R(x0 + 14, y + 9, 106, 22, Color(0.02, 0.05, 0.09, 0.85))
+	draw_rect(Rect2(x0 + 14, y + 9, 106, 22), Color(acc.r, acc.g, acc.b, 0.5), false, 1.0)
+	_txt("%s · Nv %d" % [game.F[f].short, l], Vector2(x0 + 67, y + 19), 10 if game.F[f].short.length() > 8 else 11, Color.WHITE if on else Color("ff8a8a"))
+	R(x0 + 18, y + 24, 98, 4, Color(1, 1, 1, 0.15))
+	R(x0 + 18, y + 24, 98 * eff, 4, Color("5ad19a") if eff > 0.9 else (Color("ffd86b") if eff > 0.5 else Color("ff6b6b")))
 	if flash[f] > 0.0:
 		R(x0 - 6, y - 2, w + 12, FH + 4, Color(1, 1, 1, flash[f] * 0.6))
 		flash[f] = maxf(0.0, flash[f] - 0.03)
