@@ -411,8 +411,18 @@ func _night_overlay() -> void:
 
 # ---------- mina: entrada no morro (imagem de fundo), broca que vai e volta, recepção/estoque ----------
 const BROCA_S := 0.38
-const PORTAL_X := 285.0     # a partir daqui a broca "entra" na mina (some atrás da parede)
-const RECEP_X := 650.0      # porta da recepção (estoque)
+const PORTAL_X := 238.0     # fundo do túnel da mina: a broca some na escuridão antes daqui
+const PORTAL_R := 306.0     # boca do túnel (borda direita)
+const RECEP_X := 676.0      # centro da porta da recepção: a broca some na escuridão
+const DARK := Color("0b0e14")
+
+
+func _fade(xa: float, xb: float, y0: float, y1: float) -> void:  # escurece aos poucos de xa (claro) até xb (escuro total)
+	var n := 14
+	var wd := (xb - xa) / n
+	for k in n:
+		var a := float(k + 1) / n
+		R(xa + k * wd - (0.5 if wd < 0 else 0.0), y0, absf(wd) + 1.0, y1 - y0, Color(DARK.r, DARK.g, DARK.b, a * a))
 const DRILL_V := 95.0       # velocidade da broca (px/s)
 
 
@@ -428,11 +438,23 @@ func _mine() -> void:
 	draw_rect(Rect2(pc.x - 27, pc.y - 9, 54, 18), Color("3d2a16"), false, 1.0)
 	R(pc.x - 24, pc.y - 6, 2, 2, Color("c8b48a")); R(pc.x + 22, pc.y - 6, 2, 2, Color("c8b48a"))
 	_txt("Nv %d" % l, Vector2(pc.x, pc.y + 4), 11, Color("f2e3bf"))
+	_portal()
+	_reception()
 	if l < 1:
 		_plate("Clique na mina para minerar", _p(178, 300))
 	else:
 		_drill(l)
-	_reception()
+
+
+func _portal() -> void:  # boca escura do túnel por onde a broca entra na mina
+	var h: float = broca_tex[0].get_height() * BROCA_S
+	var ry := BG_Y0 + 478.0
+	var x0 := ox + PORTAL_X - 12.0
+	var x1 := ox + PORTAL_R
+	R(x0 - 6, ry - h - 12, x1 - x0 + 10, h + 16, Color("3d2a16"))
+	R(x0, ry - h - 7, x1 - x0, h + 9, DARK)
+	R(x0 - 6, ry - h - 12, x1 - x0 + 10, 5, Color("6b4a2b"))
+	R(x1 - 2, ry - h - 7, 4, h + 9, Color("4a505c"))
 
 
 func _drill(l: int) -> void:
@@ -440,7 +462,7 @@ func _drill(l: int) -> void:
 	var w: float = broca_tex[st].get_width() * BROCA_S
 	var h: float = broca_tex[st].get_height() * BROCA_S
 	var rail_y := BG_Y0 + 478.0
-	var cl := ox + PORTAL_X            # esquerda: parede da mina
+	var cl := ox + PORTAL_X            # esquerda: fundo do túnel da mina
 	var cr := ox + RECEP_X             # direita: porta da recepção
 	var dist := (cr - (cl - w))        # percurso entre "escondida na recepção" e "escondida na mina"
 	var tt := dist / DRILL_V
@@ -466,6 +488,9 @@ func _drill(l: int) -> void:
 	if vr - vl > 0.5:
 		var src := Rect2((vl - x) / BROCA_S, 0, (vr - vl) / BROCA_S, tex.get_height())
 		draw_texture_rect_region(tex, Rect2(vl, rail_y - h, vr - vl, h), src)
+	# entra no escuro: some aos poucos dentro do túnel da mina e dentro da porta da recepção
+	_fade(ox + PORTAL_R - 4.0, cl + 4.0, rail_y - h - 1, rail_y + 2)
+	_fade(cr - 48.0, cr, rail_y - h - 1, rail_y + 2)
 
 
 # recepção: prédio onde a broca descarrega; o silo mostra o estoque de minério
@@ -482,9 +507,9 @@ func _reception() -> void:
 			var bx := hall.position.x + c * 18 + (9 if r % 2 else 0)
 			draw_rect(Rect2(bx, hall.position.y + r * 14, 17, 13), Color("555c69") if (r + c) % 2 else Color("4a505c"), false, 1.0)
 	R(hall.position.x, hall.position.y - 3, 104, 4, Color("6b4a2b"))
-	var door := _p(650, 446)
-	R(door.x - 4, door.y, 38, 34, Color("0d1117")); draw_circle(door + Vector2(15, 0), 19, Color("0d1117"))
-	draw_arc(door + Vector2(15, 0), 20, PI, TAU, 18, Color("3d2a16"), 3.0)
+	var door := _p(668, 446)
+	R(door.x - 24, door.y, 48, 34, DARK); draw_circle(door, 24, DARK)
+	draw_arc(door, 25, PI, TAU, 22, Color("3d2a16"), 3.0)
 	# prédio de madeira acima do chão: telhado, placa e silo com o nível do minério
 	var bp := _p(656, 384)
 	R(bp.x, bp.y, 80, 40, Color("6a5a48"))
