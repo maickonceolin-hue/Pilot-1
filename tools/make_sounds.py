@@ -97,22 +97,6 @@ wind = [v * (0.6 + 0.4 * math.sin(2 * math.pi * i / SR / 5.0)) for i, v in enume
 wind = loopfade(wind, 1.0)
 pk = max(abs(v) for v in wind); save("amb_wind", [v / pk * .8 for v in wind])
 
-# noite: grilos (pulsos agudos)
-nl = 8.0
-night = loopbuf(nl + 1)
-for c in range(6):
-    base = 4200 + c * 230; off = random.uniform(0, nl)
-    for burst in range(int(nl * 2.2)):
-        t0 = off + burst * 0.45
-        for p in range(3):
-            tt = t0 + p * .045
-            n = int(.03 * SR); s0 = int(tt * SR)
-            for i in range(n):
-                if s0 + i < len(night):
-                    night[s0 + i] += math.sin(2 * math.pi * base * i / SR) * math.sin(math.pi * i / n) * .12
-night = loopfade(night, 1.0)
-pk = max(abs(v) for v in night); save("amb_night", [v / pk * .8 for v in night])
-
 # chuva: ruído claro constante
 rl = 6.0
 rain = [random.uniform(-1, 1) for _ in range(int(SR * (rl + .5)))]

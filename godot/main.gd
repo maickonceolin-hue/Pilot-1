@@ -22,9 +22,10 @@ const ITEMS := [
 	{"id": "bateria", "n": "Baterias", "p": 55.0},
 	{"id": "trem", "n": "Trens de pouso", "p": 75.0},
 	{"id": "ferramenta", "n": "Ferramentas (venda)", "p": 130.0},
+	{"id": "ciencia", "n": "Pesquisa", "p": 0.0},
 ]
 const IX := {"ferro": 0, "barra": 1, "chapa": 2, "parafuso": 3, "engrenagem": 4, "tanque": 5, "casco": 6, "motor": 7, "avionica": 8, "aleta": 9, "escudo": 10, "cabine": 11,
-	"cobre": 12, "petroleo": 13, "combustivel": 14, "painel": 15, "bateria": 16, "trem": 17, "ferramenta": 18}
+	"cobre": 12, "petroleo": 13, "combustivel": 14, "painel": 15, "bateria": 16, "trem": 17, "ferramenta": 18, "ciencia": 19}
 # base = custo do nível 1; rate = ciclos/s por nível; in/out = [item, quantidade] por ciclo
 const F := [
 	{"n": "Mina de ferro", "short": "Mina", "base": 15.0, "rate": 10.0, "in": [], "out": [["ferro", 1]]},
@@ -39,7 +40,7 @@ const F := [
 	{"n": "Fábrica de aletas", "short": "Aletas", "base": 12000.0, "rate": 0.06, "in": [["chapa", 2], ["parafuso", 4]], "out": [["aleta", 1]]},
 	{"n": "Escudo térmico", "short": "Escudo", "base": 18000.0, "rate": 0.05, "in": [["chapa", 4], ["barra", 2]], "out": [["escudo", 1]]},
 	{"n": "Cabine de comando", "short": "Cabine", "base": 28000.0, "rate": 0.03, "in": [["chapa", 3], ["avionica", 2]], "out": [["cabine", 1]]},
-	{"n": "Montagem do foguete", "short": "Montagem", "base": 90000.0, "rate": 0.2, "in": [], "out": []},
+	{"n": "Montagem do foguete", "short": "Montagem", "base": 120000.0, "rate": 0.2, "in": [], "out": []},
 	# galeria industrial subterrânea
 	{"n": "Mina de cobre", "short": "Cobre", "base": 120.0, "rate": 5.0, "in": [], "out": [["cobre", 1]]},
 	{"n": "Poço de petróleo", "short": "Petróleo", "base": 120.0, "rate": 5.0, "in": [], "out": [["petroleo", 1]]},
@@ -49,15 +50,17 @@ const F := [
 	{"n": "Trem de pouso", "short": "Trem", "base": 300.0, "rate": 0.05, "in": [["barra", 3], ["parafuso", 6], ["engrenagem", 1]], "out": [["trem", 1]]},
 	{"n": "Fábrica de ferramentas", "short": "Ferramentas", "base": 600.0, "rate": 0.1, "in": [["barra", 2], ["parafuso", 3], ["engrenagem", 1]], "out": [["ferramenta", 1]]},
 	{"n": "Usina de energia", "short": "Usina", "base": 400.0, "rate": 0.0, "in": [], "out": []},
+	{"n": "Laboratório de pesquisa", "short": "Lab", "base": 900.0, "rate": 0.05, "in": [["chapa", 1], ["cobre", 1]], "out": [["ciencia", 1]]},
 ]
-const NF := 21
+const NF := 22
+const LAB := 21
 const ASM := 12
 const USINA := 20
 const GALLERY := [13, 14, 15, 16, 17, 18, 19]
 # ordem das fábricas na lista da interface
-const ORDER := [0, 1, 2, 20, 3, 4, 5, 6, 13, 14, 15, 7, 8, 9, 10, 11, 16, 17, 18, 19, 12]
+const ORDER := [0, 1, 2, 20, 3, 4, 5, 6, 13, 14, 15, 7, 8, 9, 10, 11, 16, 17, 18, 19, 21, 12]
 # pré-requisitos para desbloquear (o padrão é a fábrica anterior)
-const PREREQ := {13: [6], 14: [13], 15: [14], 8: [7, 13], 12: [11, 15, 18], 16: [11, 13], 17: [16], 18: [17], 19: [18], 20: [2]}
+const PREREQ := {13: [6], 14: [13], 15: [14], 8: [7, 13], 12: [11, 15, 18], 16: [11, 13], 17: [16], 18: [17], 19: [18], 20: [2], 21: [8]}
 const REQ_BASE := {"casco": 10, "tanque": 8, "motor": 6, "avionica": 4, "aleta": 8, "escudo": 6, "cabine": 3, "combustivel": 6, "painel": 4, "bateria": 4, "trem": 4}
 const DAY_SECS := 60.0  # segundos de jogo por dia (um ciclo completo de dia e noite)
 const COST_K := 60.0
@@ -130,6 +133,17 @@ const ACHS := [
 	{"t": "Decolagem!", "d": "Lance o primeiro foguete", "k": "launched", "a": "", "n": 1},
 	{"t": "Além do Mk I", "d": "Comece o Novo Jogo+", "k": "mk", "a": "", "n": 2},
 ]
+# pesquisa: gasta pontos de ciência (gerados pelo Laboratório); cada item é permanente
+const RESEARCH := [
+	{"n": "Robótica avançada", "d": "Robôs clicam 50% mais rápido", "cost": 6},
+	{"n": "Análise de mercado", "d": "Preços oscilam menos e +5% nas vendas", "cost": 10},
+	{"n": "Rede inteligente", "d": "Consumo de energia -25%", "cost": 15},
+	{"n": "Armazéns quânticos", "d": "Estoque máx. x2", "cost": 22},
+	{"n": "Contratos premium", "d": "Contratos pagam +50%", "cost": 30},
+	{"n": "Interface neural", "d": "Clique x2", "cost": 40},
+	{"n": "Montagem acelerada", "d": "A montagem do foguete trabalha 2x mais rápido", "cost": 55},
+	{"n": "Eficiência IV", "d": "Todas as fábricas +25%", "cost": 80},
+]
 const ERAS := ["Mina abandonada", "Mina e fundição", "Linha de produção", "Complexo industrial", "Rumo ao espaço"]
 const SAVE_PATH := "user://save2.json"
 const SPEEDS := [0.0, 1.0, 2.0, 4.0]
@@ -137,6 +151,13 @@ const SPEEDS := [0.0, 1.0, 2.0, 4.0]
 # ---- estado ----
 var REQ := {}          # peças do foguete (cresce a cada Novo Jogo+)
 var money := 0.0
+var science := 0.0
+var research: Array = []
+var contract := {}      # contrato ativo: i = item, n = quantidade, t = tempo restante, r = prêmio
+var contracts_done := 0
+var contracts_failed := 0
+var next_contract := 90.0
+var buy_amt := 1        # compra em lote: 1, 10 ou 0 (= máximo)
 var st: Array = []     # estoque (para vender)
 var belt: Array = []   # esteira (consumido pelas fábricas)
 var bp: Array = []     # % da produção enviada à esteira
@@ -216,6 +237,11 @@ var ach_labels: Array = []
 var ach_head: Label
 var co_label: Label
 var robot_btn: Button
+var contract_panel: PanelContainer
+var contract_label: Label
+var contract_btn: Button
+var research_btns: Array = []
+var science_label: Label
 var speed_btns: Array = []
 var icons := {}
 var ui_t := 0.0
@@ -256,7 +282,7 @@ func _setup_ambient() -> void:
 	music_p.volume_db = -13.0
 	add_child(music_p)
 	music_p.play()
-	for n in ["wind", "night", "rain"]:
+	for n in ["wind", "rain"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = _loop_stream("res://sounds/amb_%s.wav" % n)
 		p.volume_db = -80.0
@@ -268,7 +294,7 @@ func _setup_ambient() -> void:
 func _ambient_update() -> void:
 	var lt := light()
 	var rain: float = 1.0 if ev_k() in ["rain", "storm"] else 0.0
-	var vols := {"wind": (0.35 + 0.4 * lt) * (1.0 - 0.5 * rain), "night": (1.0 - lt) * 0.5 * (1.0 - rain), "rain": rain * 0.7}
+	var vols := {"wind": (0.35 + 0.4 * lt) * (1.0 - 0.5 * rain), "rain": rain * 0.7}
 	for n in amb_p:
 		var v: float = 0.0 if muted else vols[n] * 0.5
 		amb_p[n].volume_db = linear_to_db(maxf(v, 0.0001))
@@ -301,6 +327,7 @@ func reset_state() -> void:
 	play = 0.0
 	earned = 0.0; clicks = 0; robots = 0; auto_sold = 0.0
 	qdone = []; events_done = 0
+	science = 0.0; research = []; contract = {}; contracts_done = 0; contracts_failed = 0; next_contract = 90.0
 	energy_store = 0.0; power_ratio = 1.0; money_rate = 0.0; robot_t = 0.0
 	ev = {}; next_ev = 120.0; market_t = 0.0
 	toasts = []
@@ -329,8 +356,12 @@ func stage_of(l: int) -> int:  # evoluções visuais: níveis 1, 5, 15 e 30
 	return 3
 
 
+func has_r(i: int) -> bool:
+	return i in research
+
+
 func click_pow() -> float:
-	var p := 1.0
+	var p := 2.0 if has_r(5) else 1.0
 	for i in ups:
 		if UPS[i].kind == "click": p *= UPS[i].v
 	return p
@@ -351,14 +382,14 @@ func click_cycles(f: int) -> float:
 
 
 func cap_max() -> float:
-	var c := 100.0
+	var c := 200.0 if has_r(3) else 100.0
 	for i in ups:
 		if UPS[i].kind == "cap": c *= UPS[i].v
 	return c
 
 
 func eff_mult() -> float:
-	var m := 1.0
+	var m := 1.25 if has_r(7) else 1.0
 	for i in ups:
 		if UPS[i].kind == "eff": m *= UPS[i].v
 	return m
@@ -455,7 +486,7 @@ func ev_k() -> String:
 
 
 func legacy_mult() -> float:  # bônus permanente: Novo Jogo+ (+25% por foguete lançado) e conquistas (+2% cada)
-	return (1.0 + 0.25 * (mk - 1)) * (1.0 + 0.02 * ach.size())
+	return (1.0 + 0.25 * (mk - 1)) * (1.0 + 0.02 * ach.size()) * (1.05 if has_r(1) else 1.0) * (1.0 + 0.01 * mini(contracts_done, 20))
 
 
 func price(i: int) -> float:
@@ -474,7 +505,7 @@ func energy_demand() -> float:
 	var s := 0.0
 	for f in NF:
 		if f != USINA and lv[f] >= 1: s += lv[f]
-	return s * 0.35
+	return s * (0.26 if has_r(2) else 0.35)
 
 
 func solar_factor() -> float:  # o sol (e o clima) mudam o quanto a usina rende
@@ -514,7 +545,7 @@ func _market_step(dt: float) -> void:
 	if market_t > 0.0: return
 	market_t = 12.0
 	for i in ITEMS.size():
-		pm[i] = clampf(pm[i] + (1.0 - pm[i]) * 0.12 + randf_range(-0.10, 0.10), 0.65, 1.6)
+		pm[i] = clampf(pm[i] + (1.0 - pm[i]) * 0.12 + randf_range(-0.07 if has_r(1) else -0.10, 0.07 if has_r(1) else 0.10), 0.8 if has_r(1) else 0.65, 1.6)
 
 
 # ---- eventos ----
@@ -568,7 +599,7 @@ func _start_event() -> void:
 		"buyer":
 			var cands := []
 			for i in ITEMS.size():
-				if producer_of(i) >= 0 and lv[producer_of(i)] >= 1 and i != 0: cands.append(i)
+				if producer_of(i) >= 0 and lv[producer_of(i)] >= 1 and i != 0 and ITEMS[i].p > 0.0: cands.append(i)
 			if cands.is_empty():
 				next_ev = 20.0; return
 			var it: int = cands[randi() % cands.size()]
@@ -638,6 +669,9 @@ func belt_cap(i: int) -> float:
 
 func emit(i: int, amt: float) -> void:
 	made[i] += amt
+	if i == IX["ciencia"]:
+		science += amt
+		return
 	var to_belt: float = amt * bp[i] / 100.0 if has_consumer(i) else 0.0
 	to_belt = minf(to_belt, belt_cap(i) - belt[i])
 	belt[i] += to_belt
@@ -709,6 +743,7 @@ func step(dt: float) -> void:
 	_energy_step(dt)
 	_events_step(dt)
 	_market_step(dt)
+	_contracts_step(dt)
 	_robots_step(dt)
 	var n_items := ITEMS.size()
 	var prod_now: Array = []
@@ -727,7 +762,7 @@ func step(dt: float) -> void:
 		var total_left := 0.0
 		for k in REQ: total_left += maxf(0.0, REQ[k] - inst[k])
 		if total_left > 1e-6:
-			var w := rate_of(ASM) * dt * fmul(ASM)
+			var w := rate_of(ASM) * dt * fmul(ASM) * (2.0 if has_r(6) else 1.0)
 			for k in REQ:
 				var left: float = maxf(0.0, REQ[k] - inst[k])
 				var d: float = minf(left, w * left / total_left)
@@ -844,11 +879,81 @@ func sell(i: int) -> float:
 	return v
 
 
-func buy_level(f: int) -> void:
-	var c := fcost(f)
-	if money >= c and is_unlocked(f):
-		money -= c; lv[f] += 1
+func buy_level(f: int, one := false) -> void:
+	if not is_unlocked(f): return
+	var want := 1 if one else (buy_amt if buy_amt > 0 else 100000)
+	var n := 0
+	while n < want and money >= fcost(f):
+		money -= fcost(f); lv[f] += 1; n += 1
+	if n > 0:
 		sfx("buy"); save_game()
+
+
+func buy_cost_text(f: int) -> String:  # custo do lote atual (o que o botão vai gastar)
+	if buy_amt == 1: return "$" + fmt(fcost(f))
+	var tot := 0.0
+	var l: int = lv[f]
+	var n := 0
+	var lim := buy_amt if buy_amt > 0 else 1000
+	while n < lim:
+		var c: float = ceilf(F[f].base * (1.0 if f == 0 else COST_K) * pow(GROW, l))
+		if buy_amt == 0 and tot + c > money: break
+		tot += c; l += 1; n += 1
+	if n == 0: return "$" + fmt(fcost(f))
+	return "%d níveis $%s" % [n, fmt(tot)]
+
+
+func buy_research(i: int) -> void:
+	if i in research or science < RESEARCH[i].cost: return
+	science -= RESEARCH[i].cost
+	research.append(i)
+	sfx("stage"); save_game()
+	toast("Pesquisa concluída: %s" % RESEARCH[i].n)
+
+
+# contratos: um cliente pede N unidades do estoque dentro do prazo
+func contract_reward() -> float:
+	var it: int = contract.i
+	return contract.n * ITEMS[it].p * 1.5 * legacy_mult() * (1.5 if has_r(4) else 1.0)
+
+
+func _contracts_step(dt: float) -> void:
+	if offline: return
+	if contract.is_empty():
+		if total_levels() < 15 or lv[2] < 1: return
+		next_contract -= dt
+		if next_contract > 0.0: return
+		var cands := []
+		for i in ITEMS.size():
+			var pf := producer_of(i)
+			if i != 0 and ITEMS[i].p > 0.0 and pf >= 0 and lv[pf] >= 1: cands.append(i)
+		if cands.is_empty(): return
+		var it: int = cands[randi() % cands.size()]
+		var n: int = int(clampf(prod_r[it] * 90.0, 6.0, cap_max() * 0.8))
+		contract = {"i": it, "n": n, "t": 150.0}
+		toast("Novo contrato: %d %s em 150 s" % [n, ITEMS[it].n])
+		sfx("alert")
+		return
+	contract.t -= dt
+	if contract.t <= 0.0:
+		contracts_failed += 1
+		toast("Contrato vencido: o cliente foi embora.")
+		contract = {}
+		next_contract = 60.0
+
+
+func deliver_contract() -> void:
+	if contract.is_empty(): return
+	var it: int = contract.i
+	if st[it] < contract.n: return
+	st[it] -= contract.n
+	var r := contract_reward()
+	gain(r)
+	contracts_done += 1
+	sfx("quest")
+	toast("Contrato entregue: +$%s" % fmt(r))
+	contract = {}
+	next_contract = randf_range(40.0, 80.0)
 
 
 func buy_mod(f: int) -> void:
@@ -882,7 +987,7 @@ func buy_up(i: int) -> void:
 # robôs: clicam sozinhos na fábrica do gargalo (ou na mina, se não há gargalo) e consertam máquinas quebradas
 func _robots_step(dt: float) -> void:
 	if robots <= 0: return
-	robot_t += dt * robots * 0.4
+	robot_t += dt * robots * (0.6 if has_r(0) else 0.4)
 	var n := 0
 	while robot_t >= 1.0 and n < 10:
 		robot_t -= 1.0; n += 1
@@ -1017,7 +1122,7 @@ func save_game() -> void:
 	if f:
 		f.store_string(JSON.stringify({"ver": 4, "money": money, "st": st, "belt": belt, "bp": bp, "lv": lv, "mod": mod, "off": off, "ups": ups, "inst": inst, "made": made,
 			"launch": launch, "won": won, "play": play, "earned": earned, "clicks": clicks, "robots": robots, "mk": mk, "tut": tut, "qdone": qdone, "ach": ach,
-			"events": events_done, "energy": energy_store, "t": Time.get_unix_time_from_system()}))
+			"events": events_done, "energy": energy_store, "science": science, "research": research, "cdone": contracts_done, "cfail": contracts_failed, "t": Time.get_unix_time_from_system()}))
 
 
 func load_game() -> void:
@@ -1051,6 +1156,11 @@ func load_game() -> void:
 	robots = int(d.get("robots", 0))
 	tut = int(d.get("tut", 0))
 	events_done = int(d.get("events", 0))
+	science = float(d.get("science", 0.0))
+	contracts_done = int(d.get("cdone", 0))
+	contracts_failed = int(d.get("cfail", 0))
+	research = []
+	for v in d.get("research", []): research.append(int(v))
 	energy_store = float(d.get("energy", 0.0))
 	qdone = []
 	for v in d.get("qdone", []): qdone.append(int(v))
@@ -1194,6 +1304,18 @@ func build_ui() -> void:
 		sb.pressed.connect(func(): speed = SPEEDS[i])
 		head.add_child(sb)
 		speed_btns.append(sb)
+	var bgrp := ButtonGroup.new()
+	var bnames := ["Lote x1", "x10", "Máx"]
+	var bvals := [1, 10, 0]
+	for i in 3:
+		var bb := Button.new()
+		bb.text = bnames[i]
+		bb.toggle_mode = true
+		bb.button_group = bgrp
+		bb.button_pressed = (bvals[i] == buy_amt)
+		bb.tooltip_text = "Quantos níveis comprar por clique nas fábricas"
+		bb.pressed.connect(func(): buy_amt = bvals[i])
+		head.add_child(bb)
 	var sell_all := Button.new()
 	sell_all.text = "Vender tudo"
 	sell_all.pressed.connect(func(): for i in ITEMS.size(): sell(i))
@@ -1292,6 +1414,17 @@ func build_ui() -> void:
 	ev_btn.pressed.connect(pay_strike)
 	evv.add_child(ev_btn)
 
+	# contrato
+	var cv2 := _box(left, Color("26302a"))
+	contract_panel = cv2.get_parent()
+	contract_label = _label("", 14, Color("c8f0d0"))
+	contract_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cv2.add_child(contract_label)
+	contract_btn = Button.new()
+	contract_btn.clip_text = true
+	contract_btn.pressed.connect(deliver_contract)
+	cv2.add_child(contract_btn)
+
 	# estoque e esteiras
 	var dv := _panel(left, "Diagnóstico da fábrica")
 	diag_label = _label("", 14)
@@ -1300,7 +1433,7 @@ func build_ui() -> void:
 	diag_btn = Button.new()
 	diag_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	diag_btn.clip_text = true
-	diag_btn.pressed.connect(func(): if diag_target >= 0: buy_level(diag_target))
+	diag_btn.pressed.connect(func(): if diag_target >= 0: buy_level(diag_target, true))
 	dv.add_child(diag_btn)
 	var sv := _panel(left, "Estoque e esteiras")
 	for i in ITEMS.size():
@@ -1419,6 +1552,21 @@ func build_ui() -> void:
 		page_a.add_child(al)
 		ach_labels.append(al)
 
+	var page_r := VBoxContainer.new()
+	page_r.name = "Pesquisa"
+	page_r.add_theme_constant_override("separation", 6)
+	tabs.add_child(page_r)
+	science_label = _label("", 14, Color("8fd3ff"))
+	science_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page_r.add_child(science_label)
+	for i in RESEARCH.size():
+		var rb := Button.new()
+		rb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		rb.clip_text = true
+		rb.pressed.connect(buy_research.bind(i))
+		page_r.add_child(rb)
+		research_btns.append(rb)
+
 	var page_c := VBoxContainer.new()
 	page_c.name = "Empresa"
 	page_c.add_theme_constant_override("separation", 8)
@@ -1470,6 +1618,17 @@ func refresh() -> void:
 		ev_btn.visible = ev_k() == "strike"
 		ev_btn.text = "Pagar acordo ($%s) e encerrar a greve" % fmt(strike_cost())
 		ev_btn.disabled = money < strike_cost()
+	contract_panel.visible = not contract.is_empty()
+	if not contract.is_empty():
+		var ci: int = contract.i
+		contract_label.text = "CONTRATO: entregar %d × %s do estoque em %d s  (prêmio $%s)\nNo estoque: %d" % [contract.n, ITEMS[ci].n, int(contract.t), fmt(contract_reward()), int(st[ci])]
+		contract_btn.text = "Entregar contrato" if st[ci] >= contract.n else "Faltam %d no estoque (diminua o slider %% da esteira para guardar)" % int(ceil(contract.n - st[ci]))
+		contract_btn.disabled = st[ci] < contract.n
+	science_label.text = "Pontos de ciência: %.1f  (o Laboratório gera pontos consumindo chapas e cobre). Contratos entregues: %d" % [science, contracts_done]
+	for i in RESEARCH.size():
+		var done: bool = has_r(i)
+		research_btns[i].text = ("✔ %s — %s" if done else "%s — %s   [%d pts]") % ([RESEARCH[i].n, RESEARCH[i].d] if done else [RESEARCH[i].n, RESEARCH[i].d, RESEARCH[i].cost])
+		research_btns[i].disabled = done or science < RESEARCH[i].cost
 	# diagnóstico
 	var bn := bottleneck()
 	diag_target = -1
@@ -1493,7 +1652,7 @@ func refresh() -> void:
 		diag_btn.disabled = money < fcost(diag_target)
 	for i in ITEMS.size():
 		var pf := producer_of(i)
-		var vis: bool = (pf >= 0 and lv[pf] >= 1) or st[i] >= 1.0
+		var vis: bool = ((pf >= 0 and lv[pf] >= 1) or st[i] >= 1.0) and ITEMS[i].p > 0.0
 		var r = stock_rows[i]
 		r.row.visible = vis
 		r.sep.visible = vis
@@ -1532,7 +1691,7 @@ func refresh() -> void:
 			else: status = "\n" + ("● %d%% · falta: %s" % [int(fac_eff[f] * 100), fac_lim[f]] if fac_lim[f] != "" else "● %d%% · trabalhando" % int(fac_eff[f] * 100))
 		elif not is_unlocked(f):
 			status = ""
-		b.text = "%s %s (%s)  $%s\n%s%s" % [F[f].n, "★".repeat(mod[f]), lab, fmt(fcost(f)), rate_text(f), status]
+		b.text = "%s %s (%s)  %s\n%s%s" % [F[f].n, "★".repeat(mod[f]), lab, buy_cost_text(f) if lv[f] > 0 else "$" + fmt(fcost(f)), rate_text(f), status]
 		b.add_theme_color_override("font_color", Color("ffb0b0") if (lv[f] > 0 and (fac_eff[f] < 0.7 or is_broken(f))) else Color("e8eaf0"))
 		b.disabled = money < fcost(f)
 		fr.mod.visible = lv[f] >= 1 and f != ASM
